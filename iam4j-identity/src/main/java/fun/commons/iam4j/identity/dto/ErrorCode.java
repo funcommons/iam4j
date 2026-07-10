@@ -24,6 +24,7 @@ public enum ErrorCode {
     ALREADY_ENTERPRISE(10604, "账户已是企业号"),
     NOT_REAL_NAMED(10605, "操作人未实名"),
     PENDING_CHANGE_EXISTS(10606, "已有待审批的变更"),
+    ACCOUNT_NOT_ENTERPRISE(10603, "账户非企业号"),
 
     INTERNAL_ERROR(10900, "系统内部错误");
 

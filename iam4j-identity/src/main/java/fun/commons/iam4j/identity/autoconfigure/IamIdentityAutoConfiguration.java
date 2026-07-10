@@ -6,16 +6,20 @@ import com.baomidou.mybatisplus.extension.plugins.inner.OptimisticLockerInnerInt
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import fun.commons.iam4j.identity.client.IamAccountClient;
 import fun.commons.iam4j.identity.client.IamPlatformClient;
+import fun.commons.iam4j.identity.client.IamRealNameClient;
 import fun.commons.iam4j.identity.client.IamUserClient;
 import fun.commons.iam4j.identity.client.impl.LocalIamAccountClient;
 import fun.commons.iam4j.identity.client.impl.LocalIamPlatformClient;
+import fun.commons.iam4j.identity.client.impl.LocalIamRealNameClient;
 import fun.commons.iam4j.identity.client.impl.LocalIamUserClient;
 import fun.commons.iam4j.identity.client.impl.RemoteIamAccountClient;
 import fun.commons.iam4j.identity.client.impl.RemoteIamPlatformClient;
+import fun.commons.iam4j.identity.client.impl.RemoteIamRealNameClient;
 import fun.commons.iam4j.identity.client.impl.RemoteIamUserClient;
 import fun.commons.iam4j.identity.properties.IamIdentityProperties;
 import fun.commons.iam4j.identity.service.IamAccountService;
 import fun.commons.iam4j.identity.service.IamPlatformService;
+import fun.commons.iam4j.identity.service.IamRealNameService;
 import fun.commons.iam4j.identity.service.IamUserService;
 import fun.commons.iam4j.identity.transport.HttpTransport;
 import fun.commons.iam4j.identity.transport.impl.RestTemplateHttpTransport;
@@ -116,5 +120,20 @@ public class IamIdentityAutoConfiguration {
         String url = properties.getRemoteUrl();
         Assert.hasText(url, "[iam4j-identity] mode=remote requires iam4j.identity.remote-url");
         return new RemoteIamAccountClient(url, identityHttpTransport);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "iam4j.identity.mode", havingValue = "local", matchIfMissing = true)
+    public IamRealNameClient localIamRealNameClient(IamRealNameService realNameService) {
+        Assert.notNull(realNameService, "[iam4j-identity] mode=local requires IamRealNameService bean");
+        return new LocalIamRealNameClient(realNameService);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "iam4j.identity.mode", havingValue = "remote")
+    public IamRealNameClient remoteIamRealNameClient(HttpTransport identityHttpTransport) {
+        String url = properties.getRemoteUrl();
+        Assert.hasText(url, "[iam4j-identity] mode=remote requires iam4j.identity.remote-url");
+        return new RemoteIamRealNameClient(url, identityHttpTransport);
     }
 }
