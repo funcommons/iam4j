@@ -19,6 +19,12 @@ public enum ErrorCode {
     MERGE_CONFLICT(10613, "存在数据冲突，请检查 conflict_strategy"),
     MERGE_PRECONDITION(10614, "被合并用户有待处理的实名变更/邀请"),
 
+    // ACCOUNT / REALNAME / MEMBERSHIP 域（v1.1.0+）
+    CREDIT_NO_CONFLICT(10602, "该证件号已实名"),
+    ALREADY_ENTERPRISE(10604, "账户已是企业号"),
+    NOT_REAL_NAMED(10605, "操作人未实名"),
+    PENDING_CHANGE_EXISTS(10606, "已有待审批的变更"),
+
     INTERNAL_ERROR(10900, "系统内部错误");
 
     private final int code;

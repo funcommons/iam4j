@@ -63,7 +63,8 @@ class IamUserControllerIntegrationTest {
     @BeforeEach
     void setUp() {
         base = "http://localhost:" + port;
-        phone = "139" + System.currentTimeMillis() % 100000000L;
+        // 保证 11 位（prefix 3 位 + 后 8 位补零）— 避免 System.currentTimeMillis() 末 8 位 < 10^7 时变 10 位
+        phone = "139" + String.format("%08d", System.currentTimeMillis() % 100000000L);
         ResponseEntity<ApiResponse<UserDto>> resp = http.exchange(
                 base + "/v1/users", HttpMethod.POST,
                 new HttpEntity<>(new CreateUserRequest("测试_" + phone, phone, "https://cdn/x.png", Map.of("vip", true)), json()),
@@ -104,7 +105,7 @@ class IamUserControllerIntegrationTest {
     @Test
     @DisplayName("USER-004/005 绑第二个手机 → 解绑")
     void user_004_005() {
-        String phone2 = "138" + (System.currentTimeMillis() % 100000000L);
+        String phone2 = "138" + String.format("%08d", System.currentTimeMillis() % 100000000L);
         ResponseEntity<ApiResponse<UserPhoneDto>> bind = http.exchange(
                 base + "/v1/users/" + userId + "/phones", HttpMethod.POST,
                 new HttpEntity<>(new BindPhoneRequest(phone2, false), json()), PHONE_DTO);
@@ -233,7 +234,7 @@ class IamUserControllerIntegrationTest {
     @Test
     @DisplayName("USER-018 source → target 合并")
     void user_018_merge() {
-        String sourcePhone = "137" + (System.currentTimeMillis() % 100000000L);
+        String sourcePhone = "137" + String.format("%08d", System.currentTimeMillis() % 100000000L);
         ResponseEntity<ApiResponse<UserDto>> src = http.exchange(
                 base + "/v1/users", HttpMethod.POST,
                 new HttpEntity<>(new CreateUserRequest("source_" + sourcePhone, sourcePhone, null, null), json()), USER_DTO);

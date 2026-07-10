@@ -8,7 +8,8 @@ import fun.commons.iam4j.identity.dto.ErrorCode;
  * IAM 业务异常 — 继承 framework4j 的 ApiException，由 GlobalExceptionHandler 统一映射为 ApiResponse.fail。
  *
  * <p>每个 ErrorCode 对应一个 ApiCode（10400→NOT_FOUND，10401→UNIQUE_CONFLICT，10402→STATE_CONFLICT，
- * 10101→PARAM_MISSING，10102→PARAM_FORMAT_ERROR，10607/10611/10613/10614→BUSINESS_RULE_ERROR）。
+ * 10101→PARAM_MISSING，10102→PARAM_FORMAT_ERROR，
+ * 10602/10604/10605/10606/10607/10611/10613/10614→BUSINESS_RULE_ERROR）。
  */
 public class IamBizException extends ApiException {
 
