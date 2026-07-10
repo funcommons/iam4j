@@ -112,12 +112,12 @@ class ScaffoldContextTest {
         void flywayHasAppliedSchema() {
             JdbcTemplate jdbc = new JdbcTemplate(ds);
             // 用 currentSchema() 而不是 schema='public' — 测试连接串用 currentSchema=iam4j_test
-            // 24 张 iami_* + 1 张 flyway_schema_history = 25
+            // 25 张 iami_* (含 V3 新增 iami_membership_audit_log)
             Integer tableCount = jdbc.queryForObject(
                     "SELECT count(*) FROM information_schema.tables " +
                     "WHERE table_schema = current_schema() AND table_name LIKE 'iami_%'",
                     Integer.class);
-            assertThat(tableCount).isEqualTo(24);
+            assertThat(tableCount).isEqualTo(25);
         }
 
         @Test

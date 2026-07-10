@@ -23,4 +23,12 @@ public interface IamUserPhoneMapper extends BaseMapper<IamUserPhoneDO> {
                 .eq(IamUserPhoneDO::getPhoneHash, phoneHash)
                 .eq(IamUserPhoneDO::getIsDeleted, false));
     }
+
+    /** MEMB-018 batch-import 通过 phone_hash 找 user */
+    default IamUserPhoneDO selectByPhoneHash(String phoneHash) {
+        return selectOne(new LambdaQueryWrapper<IamUserPhoneDO>()
+                .eq(IamUserPhoneDO::getPhoneHash, phoneHash)
+                .eq(IamUserPhoneDO::getIsDeleted, false)
+                .last("LIMIT 1"));
+    }
 }
