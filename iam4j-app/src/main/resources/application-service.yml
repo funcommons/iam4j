@@ -1,0 +1,68 @@
+# ====================================================================
+# iam4j service 模式（独立 HTTP 服务）
+#   - 监听 HTTP（默认 8080）
+#   - 承载 71 个 S2S API（脚手架阶段仅暴露 /v1/health）
+#   - 由 spring.profiles.active=service 触发
+# ====================================================================
+
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    context-path: /
+
+iam4j:
+  deploy:
+    mode: service
+
+# ====================================================================
+# framework4j-access-token — 脚手架阶段 path-patterns 留空，待下迭代接认证服务后启用
+# 启用时改为：
+#   framework4j:
+#     access-token:
+#       enabled: true
+#       redis-name: default
+#       policies:
+#         S2S:
+#           key: [user_id, service_name]
+#           expire-time: 7200
+#           auto-renew: true
+#           renew-increment: 1800
+#       path-patterns:
+#         - /v1/**
+#         - /v3/api-docs/**
+#         - /swagger-ui/**
+#         - /swagger-ui.html
+#       whitelist-paths:
+#         - /v1/health
+#         - /actuator/**
+# ====================================================================
+
+# ====================================================================
+# springdoc / Knife4j — OpenAPI 文档
+# ====================================================================
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+  packages-to-scan: fun.commons.iam4j.app.web.controller
+
+knife4j:
+  enable: true
+  setting:
+    language: zh_cn
+
+# ====================================================================
+# framework4j-rate-limit — 71 API 限流白名单（脚手架阶段关闭）
+# ====================================================================
+# framework4j:
+#   rate-limit:
+#     enabled: true
+#     whitelist-paths:
+#       - /v1/health
+#       - /actuator/**
+#     whitelist-ips:
+#       - 127.0.0.1
+#       - 10.0.0.0/8

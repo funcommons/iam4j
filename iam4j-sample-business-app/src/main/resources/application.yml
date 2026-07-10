@@ -1,0 +1,53 @@
+# ====================================================================
+# iam4j-sample-business-app 演示配置
+#
+# 默认：mode=local + enable-api=false —— 业务方 @Autowired IamUserClient 同进程 Java 调用
+# 切到远端：把 mode=remote + 设置 remote-url（无需改任何业务代码）
+# 暴露 HTTP 路由：把 enable-api=true（iam4j 自己的 Controller 注册，业务方 DispatcherServlet 路由它）
+# ====================================================================
+
+spring:
+  application: { name: iam4j-sample-business-app }
+  datasource:
+    url: jdbc:h2:mem:sample-app;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  h2:
+    console:
+      enabled: false
+
+# ====================================================================
+# 启动 3 个 IAM starter（user-starter 模式关键开关）
+# ====================================================================
+iam4j:
+  identity:
+    mode: local                  # 关键 ① - 同进程 Java 调用，自动选 LocalIamUserClient
+    enable-api: false            # 关键 ② - 不注册 IamUserController（HTTP 不暴露）
+    remote-url:                  # remote 模式才需要
+  realname:
+    mode: local
+    enable-api: false
+  thirdparty:
+    mode: local
+    enable-api: false
+
+# ====================================================================
+# 业务方自己的 Server 配置（与 IAM starter 配置完全独立）
+# ====================================================================
+server:
+  port: 9090
+
+# ====================================================================
+# Actuator
+# ====================================================================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+logging:
+  level:
+    root: INFO
+    fun.commons.iam4j: DEBUG

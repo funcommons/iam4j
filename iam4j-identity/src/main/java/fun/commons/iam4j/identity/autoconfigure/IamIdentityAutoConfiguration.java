@@ -1,0 +1,80 @@
+package fun.commons.iam4j.identity.autoconfigure;
+
+import com.baomidou.mybatisplus.annotation.DbType;
+import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.OptimisticLockerInnerInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
+import fun.commons.iam4j.identity.client.IamUserClient;
+import fun.commons.iam4j.identity.client.impl.LocalIamUserClient;
+import fun.commons.iam4j.identity.client.impl.RemoteIamUserClient;
+import fun.commons.iam4j.identity.properties.IamIdentityProperties;
+import fun.commons.iam4j.identity.service.IamUserService;
+import fun.commons.iam4j.identity.transport.HttpTransport;
+import fun.commons.iam4j.identity.transport.impl.RestTemplateHttpTransport;
+import lombok.extern.slf4j.Slf4j;
+import org.mybatis.spring.annotation.MapperScan;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.util.Assert;
+import org.springframework.web.client.RestTemplate;
+
+@Slf4j
+@AutoConfiguration(after = org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration.class)
+@EnableConfigurationProperties(IamIdentityProperties.class)
+@MapperScan("fun.commons.iam4j.identity.mapper")
+@ComponentScan(basePackages = "fun.commons.iam4j.identity")
+public class IamIdentityAutoConfiguration {
+
+    private final IamIdentityProperties properties;
+
+    public IamIdentityAutoConfiguration(IamIdentityProperties properties) {
+        this.properties = properties;
+        log.info("[iam4j-identity] mode={} enableApi={}", properties.getMode(), properties.isEnableApi());
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(name = "identityRestTemplate")
+    public RestTemplate identityRestTemplate() {
+        return RestTemplateHttpTransport.buildRestTemplate(
+                properties.getConnectTimeoutMs(),
+                properties.getReadTimeoutMs()
+        );
+    }
+
+    @Bean(name = "identityHttpTransport")
+    @ConditionalOnMissingBean(name = "identityHttpTransport")
+    public HttpTransport identityHttpTransport(RestTemplate identityRestTemplate) {
+        return new RestTemplateHttpTransport(identityRestTemplate);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public MybatisPlusInterceptor mybatisPlusInterceptor() {
+        MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
+        PaginationInnerInterceptor pagination = new PaginationInnerInterceptor(DbType.POSTGRE_SQL);
+        pagination.setOverflow(true);
+        interceptor.addInnerInterceptor(pagination);
+        interceptor.addInnerInterceptor(new OptimisticLockerInnerInterceptor());
+        return interceptor;
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "iam4j.identity.mode", havingValue = "local", matchIfMissing = true)
+    public IamUserClient localIamUserClient(IamUserService userService) {
+        Assert.notNull(userService,
+                "[iam4j-identity] mode=local requires IamUserService bean");
+        return new LocalIamUserClient(userService);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "iam4j.identity.mode", havingValue = "remote")
+    public IamUserClient remoteIamUserClient(HttpTransport identityHttpTransport) {
+        String url = properties.getRemoteUrl();
+        Assert.hasText(url, "[iam4j-identity] mode=remote requires iam4j.identity.remote-url");
+        return new RemoteIamUserClient(url, identityHttpTransport);
+    }
+}

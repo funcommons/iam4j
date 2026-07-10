@@ -1,0 +1,89 @@
+# ====================================================================
+# Maven build output
+# ====================================================================
+target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+buildNumber.properties
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.jar
+
+# ====================================================================
+# IDE — IntelliJ (本项目主用 IDE)
+# ====================================================================
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# Eclipse
+.classpath
+.project
+.settings/
+
+# VS Code
+.vscode/
+*.code-workspace
+
+# ====================================================================
+# OS
+# ====================================================================
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# ====================================================================
+# Logs
+# ====================================================================
+*.log
+logs/
+spring-boot-run.log
+
+# ====================================================================
+# Local secrets (NEVER commit)
+# ====================================================================
+application-local.yml
+application-local.yaml
+application-local.properties
+**/application-local.yml
+**/application-local.yaml
+**/application-local.properties
+
+# Secrets in env or external KMS — never commit
+.env
+.env.local
+
+# ====================================================================
+# Test artifacts
+# ====================================================================
+html-report/
+test-output/
+test-report/
+coverage/
+*.lcov
+.jacoco/
+
+# ====================================================================
+# Temporary / patch
+# ====================================================================
+*.tmp
+*.bak
+*.orig
+*.rej
+*.patch
+
+# ====================================================================
+# Project-specific
+# ====================================================================
+# 保留 .claude/ 在仓库中（开发辅助）
+!.claude/
+
+# 保留设计文档
+!*.md
+!*.sql

@@ -1,0 +1,31 @@
+# ====================================================================
+# iam4j embedded 模式（同进程嵌入）
+#   - 无 Web（不启 Tomcat）
+#   - 业务方通过 @Autowired 直接调用本服务的 Service
+#   - 由 spring.profiles.active=embedded 触发
+# ====================================================================
+
+spring:
+  main:
+    web-application-type: none   # 核心：不启 Web 容器
+    banner-mode: off
+
+iam4j:
+  deploy:
+    mode: embedded
+
+# ====================================================================
+# embedded 模式：关闭与 Web 强相关的 framework4j 模块（保留核心能力）
+# 详细原因：framework4j-access-token 默认依赖 Header 解析，embedded 模式无请求头
+# ====================================================================
+framework4j:
+  access-token:
+    enabled: false
+  rate-limit:
+    enabled: false
+  sql-tracing:
+    enabled: false   # embedded 模式无 HTTP 链路，关闭避免 noop 干扰
+
+logging:
+  level:
+    fun.commons.iam4j: DEBUG

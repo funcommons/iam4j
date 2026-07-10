@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  iam4j 日志配置 — pattern 含 trace_id，让 framework4j-sql-tracing 注入的链路 ID 可见。
+
+  若 SQL 拦截器已开启 fwk4j-sql-tracing 但日志不显 trace_id，请检查：
+    1. logback pattern 是否含 %X{trace_id:-}
+    2. 入口是否由 framework4j-web 的 TraceContextFilter 走过
+-->
+<configuration>
+
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+    <property name="LOG_PATTERN"
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} %5p [%t] [trace_id=%X{trace_id:--}] %-40.40logger{39} : %m%n%wEx"/>
+
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="STDOUT"/>
+    </root>
+
+    <!-- iam4j 自有代码 DEBUG -->
+    <logger name="fun.commons.iam4j" level="DEBUG"/>
+    <!-- framework4j 默认 INFO（按需调整） -->
+    <logger name="com.github.funcommons.framework4j" level="INFO"/>
+
+</configuration>

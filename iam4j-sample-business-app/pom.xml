@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>fun.commons.iam4j</groupId>
+        <artifactId>iam4j-parent</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>iam4j-sample-business-app</artifactId>
+    <name>iam4j-sample-business-app</name>
+    <description>
+        业务方接入示例 — 同时演示 3 种模式：
+        ① mode=local + enable-api=false（默认，业务方用 Java 调用 IAM）
+        ② business-Owned IamUserService（@Primary 覆盖默认）
+        ③ (框架默认 — mode=remote / enable-api=true 通过 yml 切换)
+    </description>
+
+    <dependencies>
+        <!-- 引入 iam4j-identity（业务 + autoconfig + Application 入口，单模块） -->
+        <dependency>
+            <groupId>fun.commons.iam4j</groupId>
+            <artifactId>iam4j-identity</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
+        <!-- Spring Boot 自身 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <!-- framework4j-web 的 GlobalExceptionHandler 类加载时引用 spring-jdbc -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-jdbc</artifactId>
+        </dependency>
+        <!-- H2 内存库：让 sample-app 自跑（无外部 PG 依赖） -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <parameters>true</parameters>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>repackage</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

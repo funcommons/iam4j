@@ -1,0 +1,93 @@
+# ====================================================================
+# iam4j-identity 服务基线配置（user-starter 模式）
+#
+# 部署形态由 spring.profiles.active 决定（embedded / service）
+# 调用模式由 iam4j.{identity,realname,thirdparty}.mode 决定（local / remote）
+# HTTP 暴露由 iam4j.{identity,realname,thirdparty}.enable-api 决定（true / false）
+# ====================================================================
+
+spring:
+  application:
+    name: iam4j-identity
+  profiles:
+    active: ${IAM4J_DEPLOY_MODE:embedded}
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:iam4j}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:postgres}
+    driver-class-name: org.postgresql.Driver
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+
+# ====================================================================
+# iam4j 三域 starter 配置 — 每个 starter 独立 mode / enable-api / remote-url
+# local + enable-api=true  → 我们自己起 HTTP 路由（Controller）
+# remote + （不暴露 HTTP）  → 业务方跨进程调用 iam4j 服务
+# ====================================================================
+iam4j:
+  identity:
+    mode: ${IAM4J_IDENTITY_MODE:local}
+    enable-api: ${IAM4J_IDENTITY_ENABLE_API:true}
+    remote-url: ${IAM4J_IDENTITY_REMOTE_URL:}
+    connect-timeout-ms: 3000
+    read-timeout-ms: 5000
+
+  realname:
+    mode: ${IAM4J_REALNAME_MODE:local}
+    enable-api: ${IAM4J_REALNAME_ENABLE_API:false}
+    remote-url: ${IAM4J_REALNAME_REMOTE_URL:}
+
+  thirdparty:
+    mode: ${IAM4J_THIRDPARTY_MODE:local}
+    enable-api: ${IAM4J_THIRDPARTY_ENABLE_API:false}
+    remote-url: ${IAM4J_THIRDPARTY_REMOTE_URL:}
+
+# ====================================================================
+# framework4j 公共（每个 starter 已自带部分；app 端需要的补充）
+# ====================================================================
+framework4j:
+  redis:
+    enabled: true
+    datasources:
+      default:
+        host: ${REDIS_HOST:localhost}
+        port: ${REDIS_PORT:6379}
+  cache:
+    enabled: true
+  idempotency:
+    enabled: true
+    ttl-seconds: 172800
+  audit:
+    enabled: true
+  rate-limit:
+    enabled: true
+  sql-tracing:
+    enabled: true
+    mode: ALL
+  sensitive:
+    enabled: true
+    encryption-key: ${IAM4J_AES_KEY:change-me-min-32-chars-aaaaaaaaaaaaaaaaaaaaaa}
+  access-token:
+    enabled: true
+    redis-name: default
+    secret-key: ${IAM4J_JWT_SECRET:change-me-min-32-chars-bbbbbbbbbbbbbbbbbbbbbbbb}
+    hash-salt: ${IAM4J_HASH_SALT:change-me-cccccccccccccccccccccccc}
+
+# ====================================================================
+# Actuator + Logging
+# ====================================================================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+logging:
+  level:
+    root: INFO
+    fun.commons.iam4j: DEBUG
+    com.github.funcommons.framework4j: INFO
