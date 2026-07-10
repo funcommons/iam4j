@@ -8,4 +8,7 @@ public interface HttpTransport {
     <T, R> R post(String url, T requestPayload, Class<R> responseType);
 
     <R> R get(String url, Class<R> responseType);
+
+    /** PATCH 支持 — PLAT-005/006 等部分更新场景 */
+    <T, R> R patch(String url, T requestPayload, Class<R> responseType);
 }
