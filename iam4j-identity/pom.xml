@@ -89,6 +89,14 @@
             <artifactId>framework4j-datetime</artifactId>
         </dependency>
 
+        <!-- jsqlparser 锁定 4.6 — mybatis-plus 3.5.5 的 PaginationInnerInterceptor 静态初始化需要 SelectExpressionItem
+             位于 net.sf.jsqlparser.statement.select 包；v1.1.1 某些模块拉了 5.2（该类已移包），依赖收敛会被覆盖。 -->
+        <dependency>
+            <groupId>com.github.jsqlparser</groupId>
+            <artifactId>jsqlparser</artifactId>
+            <version>4.6</version>
+        </dependency>
+
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
