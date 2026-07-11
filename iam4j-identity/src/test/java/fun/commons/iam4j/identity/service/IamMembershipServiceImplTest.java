@@ -259,4 +259,54 @@ class IamMembershipServiceImplTest {
         assertThat(out.failureCount()).isEqualTo(2);
         assertThat(out.successCount()).isEqualTo(0);
     }
+
+    // ============================================================
+    // MEMB-018 批量导入：部分成功（混合 register + unregistered）
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-018 batch-import：1 phone 已注册 (成功) + 1 未注册 (失败) → 1+1 partial")
+    void batchImport_partialSuccess_mixedRegisteredAndUnregistered() {
+        when(accountMapper.selectActiveById(1L)).thenReturn(new IamAccountDO());
+        // 第 1 次调用 selectByPhoneHash 返回已注册用户 → 后续走 countActiveByAccountUserRole
+        // 第 2 次调用 selectByPhoneHash 返回 null → 失败 10611
+        IamUserPhoneDO existingPhone = new IamUserPhoneDO();
+        existingPhone.setUserId(777L);
+        when(phoneMapper.selectByPhoneHash(any()))
+                .thenReturn(existingPhone)
+                .thenReturn(null);
+        when(roleMapper.selectById(2L)).thenReturn(roleFixture(2L, 1L, "dev", false));
+        when(membershipMapper.countActiveByAccountUserRole(1L, 777L, 2L)).thenReturn(0L);
+        when(membershipMapper.insert(any())).thenReturn(1);
+        when(auditLogMapper.insert(any())).thenReturn(1);
+
+        BatchMembersResponse out = service.batchImport(1L,
+                new BatchImportMembersRequest(List.of(
+                        new BatchImportMembersRequest.Item("13900000001", 2L, null, null),
+                        new BatchImportMembersRequest.Item("13900000002", 2L, null, null))));
+        // 1 成功 (138 → userId 777) + 1 失败 (139 → 10611)
+        assertThat(out.successCount()).isEqualTo(1);
+        assertThat(out.failureCount()).isEqualTo(1);
+        // success 含 userId="777" (MaskId String)
+        assertThat(out.successes()).hasSize(1);
+        assertThat(out.successes().get(0).userId()).isEqualTo("777");
+        // failures 含 error_code=10611（手机号未注册）
+        assertThat(out.failures()).hasSize(1);
+        assertThat(out.failures().get(0).errorCode()).isEqualTo(10611);
+        assertThat(out.failures().get(0).message()).contains("手机号未注册");
+    }
+
+    // ============================================================
+    // MEMB-018 批量导入：账户不存在 → 立即抛 IamBizException(NOT_FOUND)
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-018 batch-import：账户不存在 → 抛 NOT_FOUND")
+    void batchImport_accountNotFound_throws() {
+        when(accountMapper.selectActiveById(99L)).thenReturn(null);
+
+        assertThatThrownBy(() -> service.batchImport(99L,
+                new BatchImportMembersRequest(List.of(
+                        new BatchImportMembersRequest.Item("13900000001", 2L, null, null)))))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("账户");
+    }
 }
