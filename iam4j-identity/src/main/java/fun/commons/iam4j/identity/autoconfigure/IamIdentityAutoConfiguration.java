@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.annotation.DbType;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.OptimisticLockerInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
+import com.fasterxml.jackson.databind.module.SimpleModule;
+import fun.commons.framework4j.sensitive.serializer.SensitiveJsonSerializer;
 import fun.commons.iam4j.identity.client.IamAccountClient;
 import fun.commons.iam4j.identity.client.IamMembershipClient;
 import fun.commons.iam4j.identity.client.IamPlatformClient;
@@ -67,6 +69,20 @@ public class IamIdentityAutoConfiguration {
     @ConditionalOnMissingBean(name = "identityHttpTransport")
     public HttpTransport identityHttpTransport(RestTemplate identityRestTemplate) {
         return new RestTemplateHttpTransport(identityRestTemplate);
+    }
+
+    /**
+     * 注入 framework4j {@code SensitiveJsonSerializer} 到 Jackson — 让 {@code @Sensitive} 注解在
+     * controller response 序列化时自动脱敏。framework4j v1.1.1 自带的 {@code SensitiveAutoConfiguration}
+     * 只处理 TypeHandler，未自动注册 Jackson module；这里补齐。
+     */
+    @Bean
+    public org.springframework.boot.autoconfigure.jackson.Jackson2ObjectMapperBuilderCustomizer identitySensitiveJacksonCustomizer() {
+        return builder -> {
+            SimpleModule module = new SimpleModule("IdentitySensitiveModule");
+            module.addSerializer(String.class, new SensitiveJsonSerializer());
+            builder.modulesToInstall(module);
+        };
     }
 
     /**

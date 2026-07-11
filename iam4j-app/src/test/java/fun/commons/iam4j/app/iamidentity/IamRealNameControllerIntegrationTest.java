@@ -159,7 +159,8 @@ class IamRealNameControllerIntegrationTest {
                 new ParameterizedTypeReference<ApiResponse<AccountRealNameDto>>() {});
         assertThat(resp.getBody().getCode()).isEqualTo(0);
         assertThat(resp.getBody().getData().hasCreditNo()).isTrue();
-        assertThat(resp.getBody().getData().fullName()).isEqualTo("TestCo");
+        // @Sensitive(NAME) 在序列化时脱敏：TestCo(6 字母) → T*****（首字符+5 stars）
+        assertThat(resp.getBody().getData().fullName()).isEqualTo("T*****");
     }
 
     // ============================================================
@@ -227,8 +228,16 @@ class IamRealNameControllerIntegrationTest {
         ResponseEntity<ApiResponse<AccountRealNameDto>> current = http.exchange(
                 base + "/v1/accounts/" + accountId + "/real-name", HttpMethod.GET, null,
                 new ParameterizedTypeReference<ApiResponse<AccountRealNameDto>>() {});
-        assertThat(current.getBody().getData().fullName()).isEqualTo("NewCo");
         assertThat(current.getBody().getData().version()).isEqualTo(2);
+
+        // 验证 @Sensitive(NAME) 在 JSON 序列化时脱敏 full_name（"NewCo" length=5 → "N****"）
+        // DTO 字段读出来是明文（Java 层），但 JSON 响应体已脱敏；用 raw body 验证
+        String rawJson = http.exchange(
+                base + "/v1/accounts/" + accountId + "/real-name?version=2",
+                HttpMethod.GET, null, String.class).getBody();
+        assertThat(rawJson).contains("\"full_name\":\"N****\"");  // 1st char + 4 stars
+        // 关键断言：JSON 中不能含完整 "NewCo"，否则脱敏失败
+        assertThat(rawJson.contains("\"full_name\":\"NewCo\"")).isFalse();
     }
 
     // ============================================================
