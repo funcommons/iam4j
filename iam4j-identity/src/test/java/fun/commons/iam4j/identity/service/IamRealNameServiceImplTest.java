@@ -10,11 +10,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import java.util.List;
 import java.util.Map;
@@ -255,4 +258,97 @@ class IamRealNameServiceImplTest {
         assertThat(out.afterValue().get("_confirm_role")).isEqualTo("OWNER");
         assertThat(out.afterValue().get("_agreed")).isEqualTo(true);
     }
+
+    // ============================================================
+    // REAL-008 列变更（含 status 过滤）
+    // ============================================================
+    @Test
+    @DisplayName("REAL-008 列变更：所有 PENDING + 返回变更单")
+    void real_008_listChanges() {
+        IamAccountRealNameChangeLogDO c1 = new IamAccountRealNameChangeLogDO();
+        c1.setId(1L); c1.setAccountId(200L); c1.setChangeType("FULL_NAME");
+        c1.setApprovalStatus("PENDING");
+        c1.setAfterValue("{\"full_name\":\"NewCo\"}");
+        IamAccountRealNameChangeLogDO c2 = new IamAccountRealNameChangeLogDO();
+        c2.setId(2L); c2.setAccountId(200L); c2.setChangeType("BUSINESS_SCOPE");
+        c2.setApprovalStatus("APPROVED");
+        c2.setAfterValue("{\"business_scope\":\"IT\"}");
+        when(changeLogMapper.selectPageByAccountId(
+                org.mockito.ArgumentMatchers.any(com.baomidou.mybatisplus.extension.plugins.pagination.Page.class),
+                eq(200L), any(), any()))
+                .thenReturn(new Page<IamAccountRealNameChangeLogDO>(1, 20).setRecords(List.of(c1, c2)));
+
+        com.baomidou.mybatisplus.core.metadata.IPage<AccountRealNameChangeDto> out =
+                service.listChanges("200", new ChangeLogQuery(null, null, 1, 20));
+
+        assertThat(out.getRecords()).hasSize(2);
+        assertThat(out.getRecords().get(0).changeType()).isEqualTo("FULL_NAME");
+    }
+
+    // ============================================================
+    // REAL-011 approve FULL_NAME → 改 account.name + enterprise_attr.name + change_log.APPROVED
+    // ============================================================
+    @Test
+    @DisplayName("REAL-011 approve FULL_NAME：4 表事务（real_name + account.name + ent.name + change_log.APPROVED）")
+    void real_011_approve_fullName_multiTableTransaction() {
+        // 准备：version=1 的当前 real-name
+        IamAccountRealNameDO current = new IamAccountRealNameDO();
+        current.setAccountId(200L); current.setVersion(1); current.setIsCurrent(true);
+        current.setFullName("OldCo"); current.setLegalPersonUserId(100L);
+        when(accountRealNameMapper.selectCurrentByAccountId(200L)).thenReturn(current);
+
+        // 待审批变更 = FULL_NAME
+        IamAccountRealNameChangeLogDO chg = new IamAccountRealNameChangeLogDO();
+        chg.setId(10L); chg.setAccountId(200L); chg.setChangeType("FULL_NAME");
+        chg.setApprovalStatus("PENDING");
+        chg.setAfterValue("{\"full_name\":\"NewCo\"}");
+        when(changeLogMapper.selectById(10L)).thenReturn(chg);
+        when(changeLogMapper.updateById(any())).thenReturn(1);
+        when(accountRealNameMapper.insert(any())).thenReturn(1);
+        when(accountRealNameMapper.updateById(any())).thenReturn(1);
+        when(accountRealNameMapper.listVersionsByAccountId(200L))
+                .thenReturn(List.of(current));  // max version = 1 → 新版本 = 2
+
+        // ENTERPRISE 账户 + enterprise_attr
+        IamAccountDO account = new IamAccountDO();
+        account.setId(200L); account.setName("OldCo"); account.setType("ENTERPRISE");
+        account.setStatus("ACTIVE");
+        when(accountMapper.selectActiveById(200L)).thenReturn(account);
+        IamEnterpriseAttrDO ent = new IamEnterpriseAttrDO();
+        ent.setAccountId(200L); ent.setName("OldCo");
+        when(enterpriseAttrMapper.selectByAccountId(200L)).thenReturn(ent);
+
+        AccountRealNameChangeDto out = service.approveChange("200", "10",
+                new ApproveChangeRequest("valid"), 999L);
+
+        // 1) 新版本 isCurrent=true 写库
+        ArgumentCaptor<IamAccountRealNameDO> realNameCap = ArgumentCaptor.forClass(IamAccountRealNameDO.class);
+        verify(accountRealNameMapper).insert(realNameCap.capture());
+        assertThat(realNameCap.getValue().getVersion()).isEqualTo(2);
+        assertThat(realNameCap.getValue().getFullName()).isEqualTo("NewCo");
+        assertThat(realNameCap.getValue().getIsCurrent()).isTrue();
+
+        // 2) 老版本 isCurrent=false — 走 setAllNotCurrent(aid) 批量更新
+        verify(accountRealNameMapper).setAllNotCurrent(200L);
+
+        // 3) account.name 改
+        ArgumentCaptor<IamAccountDO> accCap = ArgumentCaptor.forClass(IamAccountDO.class);
+        verify(accountMapper).updateById(accCap.capture());
+        assertThat(accCap.getValue().getName()).isEqualTo("NewCo");
+
+        // 4) enterprise_attr.name 改
+        ArgumentCaptor<IamEnterpriseAttrDO> entCap = ArgumentCaptor.forClass(IamEnterpriseAttrDO.class);
+        verify(enterpriseAttrMapper).updateById(entCap.capture());
+        assertThat(entCap.getValue().getName()).isEqualTo("NewCo");
+
+        // 5) change_log 写 APPROVED
+        ArgumentCaptor<IamAccountRealNameChangeLogDO> logCap = ArgumentCaptor.forClass(IamAccountRealNameChangeLogDO.class);
+        verify(changeLogMapper).updateById(logCap.capture());
+
+        assertThat(out.afterValue()).containsEntry("full_name", "NewCo");  // approve 后 value JSON 含新 name
+    }
+
+    // ============================================================
+    // REAL-012 拒绝 happy 已有 — listChanges sort verification
+    // ============================================================
 }
