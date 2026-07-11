@@ -1,5 +1,6 @@
 package fun.commons.iam4j.app.iamidentity;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import fun.commons.framework4j.web.ApiResponse;
 import fun.commons.iam4j.identity.dto.*;
@@ -375,5 +376,167 @@ class IamMembershipControllerIntegrationTest {
                 null, String.class);
         ApiResponse<?> parsed = MAPPER.readValue(resp.getBody(), ApiResponse.class);
         assertThat(parsed.getCode()).isEqualTo(0);
+    }
+
+    // ============================================================
+    // MEMB-003 更新角色（display_name / sort_order）
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-003 PATCH 角色 display_name + sort_order")
+    void memb_003_updateRole() throws Exception {
+        long accountId = createEnterpriseAccount();
+        long roleId = createRole(accountId, "upd_role");
+        ResponseEntity<String> resp = http.exchange(
+                base + "/v1/accounts/" + accountId + "/roles/" + roleId, HttpMethod.PATCH,
+                new HttpEntity<>(new UpdateRoleRequest("display_updated", 99), json()),
+                String.class);
+        ApiResponse<RoleDto> parsed = MAPPER.readValue(resp.getBody(),
+                new TypeReference<ApiResponse<RoleDto>>() {});
+        assertThat(parsed.getCode()).isEqualTo(0);
+        assertThat(parsed.getData().displayName()).isEqualTo("display_updated");
+        assertThat(parsed.getData().sortOrder()).isEqualTo(99);
+    }
+
+    // ============================================================
+    // MEMB-006 列 PENDING 邀请
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-006 列待处理邀请（PENDING 列表）")
+    void memb_006_listPendingInvitations() throws Exception {
+        long accountId = createEnterpriseAccount();
+        long roleId = createRole(accountId, "list_inv_role");
+        long u1 = createUser("li01");
+        long u2 = createUser("li02");
+        // 邀请 2 个用户（不 accept）
+        for (long uid : new long[]{u1, u2}) {
+            http.exchange(
+                    base + "/v1/accounts/" + accountId + "/invitations", HttpMethod.POST,
+                    new HttpEntity<>(new InviteMemberRequest(uid, roleId, null), json()),
+                    new ParameterizedTypeReference<ApiResponse<InvitationDto>>() {});
+        }
+        ResponseEntity<String> resp = http.exchange(
+                base + "/v1/accounts/" + accountId + "/invitations", HttpMethod.GET,
+                null, String.class);
+        ApiResponse<?> parsed = MAPPER.readValue(resp.getBody(), ApiResponse.class);
+        assertThat(parsed.getCode()).isEqualTo(0);
+        String data = MAPPER.writeValueAsString(parsed.getData());
+        // 至少 2 条 PENDING
+        int count = MAPPER.readTree(data).size();
+        assertThat(count).isGreaterThanOrEqualTo(2);
+    }
+
+    // ============================================================
+    // MEMB-016 GET /v1/memberships/{id}/tags
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-016 GET 成员关系标签")
+    void memb_016_getMembershipTags() throws Exception {
+        long accountId = createEnterpriseAccount();
+        long roleId = createRole(accountId, "tag_view_role");
+        long userId = createUser("tg01");
+        ResponseEntity<ApiResponse<InvitationDto>> inv = http.exchange(
+                base + "/v1/accounts/" + accountId + "/invitations", HttpMethod.POST,
+                new HttpEntity<>(new InviteMemberRequest(userId, roleId, null), json()),
+                new ParameterizedTypeReference<ApiResponse<InvitationDto>>() {});
+        http.exchange(base + "/v1/invitations/" + inv.getBody().getData().invitationId() + "/accept",
+                HttpMethod.POST, new HttpEntity<>(null, json()),
+                new ParameterizedTypeReference<ApiResponse<MembershipDto>>() {});
+
+        long membershipId = getMembershipId(accountId, userId);
+        // 先 set tags
+        http.exchange(
+                base + "/v1/memberships/" + membershipId + "/tags", HttpMethod.PUT,
+                new HttpEntity<>(new SetMembershipTagsRequest(null,
+                        List.of(new SetMembershipTagsRequest.TagItem(
+                                "dept", "eng_" + (System.nanoTime() % 1000), "Engineering", 1))), json()),
+                String.class);
+
+        // 再 GET
+        ResponseEntity<String> got = http.exchange(
+                base + "/v1/memberships/" + membershipId + "/tags", HttpMethod.GET, null, String.class);
+        ApiResponse<?> parsed = MAPPER.readValue(got.getBody(), ApiResponse.class);
+        assertThat(parsed.getCode()).isEqualTo(0);
+        String data = MAPPER.writeValueAsString(parsed.getData());
+        assertThat(data).contains("\"category\":\"dept\"");
+    }
+
+    // ============================================================
+    // MEMB-019 批量移除
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-019 POST 批量移除（1 成功 + 1 非成员失败）")
+    void memb_019_batchRemove() throws Exception {
+        long accountId = createEnterpriseAccount();
+        long roleId = createRole(accountId, "rm_role");
+        long u1 = createUser("br01");
+        // u1 加入账户
+        ResponseEntity<ApiResponse<InvitationDto>> inv = http.exchange(
+                base + "/v1/accounts/" + accountId + "/invitations", HttpMethod.POST,
+                new HttpEntity<>(new InviteMemberRequest(u1, roleId, null), json()),
+                new ParameterizedTypeReference<ApiResponse<InvitationDto>>() {});
+        http.exchange(base + "/v1/invitations/" + inv.getBody().getData().invitationId() + "/accept",
+                HttpMethod.POST, new HttpEntity<>(null, json()),
+                new ParameterizedTypeReference<ApiResponse<MembershipDto>>() {});
+
+        ResponseEntity<ApiResponse<BatchMembersResponse>> resp = http.exchange(
+                base + "/v1/accounts/" + accountId + "/members/batch-remove", HttpMethod.POST,
+                new HttpEntity<>(new BatchRemoveMembersRequest(List.of(u1, 99999999L), null), json()),
+                new ParameterizedTypeReference<ApiResponse<BatchMembersResponse>>() {});
+        assertThat(resp.getBody().getCode()).isEqualTo(0);
+        assertThat(resp.getBody().getData().successCount()).isEqualTo(1);
+        assertThat(resp.getBody().getData().failureCount()).isEqualTo(1);
+    }
+
+    // ============================================================
+    // MEMB-020 批量改角色
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-020 PATCH 批量改角色")
+    void memb_020_batchChangeRole() throws Exception {
+        long accountId = createEnterpriseAccount();
+        long r1 = createRole(accountId, "oldR");
+        long r2 = createRole(accountId, "newR");
+        long u1 = createUser("bc01");
+        ResponseEntity<ApiResponse<InvitationDto>> inv = http.exchange(
+                base + "/v1/accounts/" + accountId + "/invitations", HttpMethod.POST,
+                new HttpEntity<>(new InviteMemberRequest(u1, r1, null), json()),
+                new ParameterizedTypeReference<ApiResponse<InvitationDto>>() {});
+        http.exchange(base + "/v1/invitations/" + inv.getBody().getData().invitationId() + "/accept",
+                HttpMethod.POST, new HttpEntity<>(null, json()),
+                new ParameterizedTypeReference<ApiResponse<MembershipDto>>() {});
+
+        ResponseEntity<ApiResponse<BatchMembersResponse>> resp = http.exchange(
+                base + "/v1/accounts/" + accountId + "/members/batch-role", HttpMethod.PATCH,
+                new HttpEntity<>(new BatchChangeRoleRequest(List.of(u1), r2), json()),
+                new ParameterizedTypeReference<ApiResponse<BatchMembersResponse>>() {});
+        assertThat(resp.getBody().getCode()).isEqualTo(0);
+        assertThat(resp.getBody().getData().successCount()).isEqualTo(1);
+    }
+
+    // ============================================================
+    // MEMB-021 批量导出
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-021 GET 批量导出（按 status 过滤）")
+    void memb_021_batchExport() throws Exception {
+        long accountId = createEnterpriseAccount();
+        long roleId = createRole(accountId, "exp_role");
+        long userId = createUser("exp01");
+        ResponseEntity<ApiResponse<InvitationDto>> inv = http.exchange(
+                base + "/v1/accounts/" + accountId + "/invitations", HttpMethod.POST,
+                new HttpEntity<>(new InviteMemberRequest(userId, roleId, null), json()),
+                new ParameterizedTypeReference<ApiResponse<InvitationDto>>() {});
+        http.exchange(base + "/v1/invitations/" + inv.getBody().getData().invitationId() + "/accept",
+                HttpMethod.POST, new HttpEntity<>(null, json()),
+                new ParameterizedTypeReference<ApiResponse<MembershipDto>>() {});
+
+        ResponseEntity<String> resp = http.exchange(
+                base + "/v1/accounts/" + accountId + "/members/batch-export?status=ACTIVE&roleId=" + roleId,
+                HttpMethod.GET, null, String.class);
+        ApiResponse<?> parsed = MAPPER.readValue(resp.getBody(), ApiResponse.class);
+        assertThat(parsed.getCode()).isEqualTo(0);
+        String data = MAPPER.writeValueAsString(parsed.getData());
+        int count = MAPPER.readTree(data).size();
+        assertThat(count).isGreaterThanOrEqualTo(1);
     }
 }
