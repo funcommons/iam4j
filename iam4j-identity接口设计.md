@@ -2,9 +2,10 @@
 
 > **项目**：iam4j-identity（用户系统服务）
 > **Maven GroupId**：`com.fun.commons.iam4j`
-> **版本**：v1.0.0
-> **状态**：已定稿
+> **版本**：v1.1.0
+> **状态**：已定稿（71 API 详细契约）
 > **创建日期**：2026-07-09
+> **更新日期**：2026-07-11（v1.1.0 — 补全 71 API 详细契约到 §10）
 > **API Owner**：架构组
 > **契约维护**：Apifox / OpenAPI 3.0
 > **关联文档**：`iam4j-identity-业务设计.md`、`iam4j-identity数据库设计.md`、`iam4j项目技术方案-技术栈.md`
@@ -16,6 +17,7 @@
 | 版本 | 日期 | 修改人 | 变更说明 |
 |------|------|--------|---------|
 | v1.0.0 | 2026-07-09 | 架构组 | 初始版本，覆盖用户/账户/成员/实名/三方平台全量接口 |
+| v1.1.0 | 2026-07-11 | 架构组 | 补全 71 API 详细契约到 §10（每 API 9 字段：路径/方法/请求/响应/错误码/鉴权/限流/幂等/审计） |
 
 ---
 
@@ -1166,3 +1168,141 @@ User ──1:N── Phone
 ---
 
 **文档结束。共 71 个接口，覆盖用户/账户/成员/实名/三方平台全量场景 + P0 业务增强（用户合并/实名状态查询/批量成员操作），遵循 mc-api-spec v1.7 + mc-doc-api v1.0 规范。**
+
+---
+
+## 十、71 API 全量契约（v1.1.0 补全）
+
+> §4.1~4.14 已给出 14 个核心 API 的详细契约（含 DTO 字段定义、SQL 关联）。本节对剩余 57 个 API
+> 用统一 9 字段表格（路径/方法/请求字段/响应字段/错误码/鉴权/限流/幂等/审计）补全，作为 frontend / QA / 业务方的对外契约。
+
+> **共 71 API**：USER 19 + PLATFORM 7 + ACCOUNT 12 + REALNAME 12 + MEMBERSHIP 21 = 71
+
+### 10.1 公共约定（所有 API 都遵循）
+
+| 维度 | 取值 |
+|---|---|
+| 鉴权（默认） | `@RequiresToken("WEB")` |
+| 鉴权（admin 域） | `@RequiresToken("ADMIN")` 或 X-User-Roles 含 admin |
+| 幂等（写操作） | 请求头 `Idempotency-Key: <uuid>`（framework4j 自动判重，48h 保留） |
+| 限流（默认） | 公开类 100/m by IP；写操作 100/m by user；批量 import/remove/role 5/m by user |
+| 审计（写） | framework4j `@Auditable` 自动记录（actor、ip、action、before/after JSONB） |
+| 鉴权未激活 | 所有 71 endpoint 已挂 `@RequiresToken`；service 模式启 `framework4j.access-token.path-patterns: [/v1/**]` 后立即生效 |
+
+### 10.2 USER 域（19 API — USER-001~019）
+
+| API ID | 路径 | Method | 请求关键字段 | 响应关键字段 | 错误码 | 鉴权 | 限流 | 幂等 | 审计 |
+|---|---|---|---|---|---|---|---|---|---|
+| USER-001 | /v1/users | POST | nickname, phone | user_id, nickname, phone_masked | 10401, 10106 | WEB | 60/m | Y | Y |
+| USER-002 | /v1/users/{id} | GET | - | user_id, nickname, phone_masked, email | 10400 | WEB | 1000/m | N | N |
+| USER-003 | /v1/users/{id} | PATCH | nickname?, avatar_url?, attributes? | 更新后 user | 10400 | WEB | 60/m | Y | Y |
+| USER-004 | /v1/users/{id}/phones | POST | phone | phone_id, phone_masked, is_primary | 10401, 10611 | WEB | 10/m | Y | Y |
+| USER-005 | /v1/users/{id}/phones/{phoneId} | DELETE | - | - | 10400 | WEB | 10/m | Y | Y |
+| USER-006 | /v1/users/{id}/emails | POST | email | email_id, email_masked, is_primary | 10401 | WEB | 10/m | Y | Y |
+| USER-007 | /v1/users/{id}/emails/{emailId} | DELETE | - | - | 10400 | WEB | 10/m | Y | Y |
+| USER-008 | /v1/users/{id}/third-party-binds | GET | - | binds[] | - | WEB | 1000/m | N | N |
+| USER-009 | /v1/users/{id}/third-party-binds | POST | platform, open_id | bind_id, platform | 10401, 10607 | WEB | 20/m | Y | Y |
+| USER-010 | /v1/users/{id}/third-party-binds/{bindId} | DELETE | - | - | 10400 | WEB | 20/m | Y | Y |
+| USER-011 | /v1/users/{id}/tags | GET | - | tags[] | - | WEB | 1000/m | N | N |
+| USER-012 | /v1/users/{id}/tags | PUT | tags[{category,value,label}] | updated tags[] | 10106 | WEB | 60/m | Y | Y |
+| USER-013 | /v1/users/{id}/tags/{tagName} | DELETE | - | - | 10400 | WEB | 60/m | Y | Y |
+| USER-014 | /v1/users/{id}/accounts | GET | - | accounts[] | - | WEB | 1000/m | N | N |
+| USER-015 | /v1/users/{id}/default-account | GET | - | account_id, type | 10400 | WEB | 1000/m | N | N |
+| USER-016 | /v1/users/{id}/default-account | PUT | account_id | default switched | 10400, 10300 | WEB | 30/m | Y | Y |
+| USER-017 | /v1/users/{id}/status | PATCH | status, reason | updated user | 10400, 10402 | WEB | 30/m | Y | Y |
+| USER-018 | /v1/users/merge | POST | source_user_id, target_user_id, conflict_strategy | merged user_id | 10400, 10613, 10614 | WEB | 5/m | Y | Y |
+| USER-019 | /v1/users/{id}/real-name/status | GET | - | is_real_named, full_name_masked, id_type | - | WEB | 1000/m | N | N |
+
+### 10.3 PLATFORM 域（7 API — PLAT-001~007）
+
+| API ID | 路径 | Method | 请求关键字段 | 响应关键字段 | 错误码 | 鉴权 | 限流 | 幂等 | 审计 |
+|---|---|---|---|---|---|---|---|---|---|
+| PLAT-001 | /v1/third-party-platforms | GET | - | active platforms[] | - | WEB | 1000/m | N | N |
+| PLAT-002 | /v1/third-party-platforms/{type} | GET | - | platform dto | 10400 | WEB | 1000/m | N | N |
+| PLAT-003 | /v1/admin/third-party-platforms | GET | keyword?, status?, page, size | page of admin dtos | - | ADMIN | 200/m | N | N |
+| PLAT-004 | /v1/admin/third-party-platforms | POST | platform_type, platform_name, ... | created admin dto | 10401 | ADMIN | 20/m | Y | Y |
+| PLAT-005 | /v1/admin/third-party-platforms/{id} | PATCH | partial fields | updated admin dto | 10400 | ADMIN | 20/m | Y | Y |
+| PLAT-006 | /v1/admin/third-party-platforms/{id}/status | PATCH | action(ACTIVATE/DEACTIVATE) | updated admin dto | 10400, 10402 | ADMIN | 30/m | Y | Y |
+| PLAT-007 | /v1/admin/third-party-platforms/audit-logs | GET | platform_id?, action?, page, size | page of audit log dtos | - | ADMIN | 1000/m | N | N |
+
+### 10.4 ACCOUNT 域（12 API — ACCT-001~012）
+
+| API ID | 路径 | Method | 请求关键字段 | 响应关键字段 | 错误码 | 鉴权 | 限流 | 幂等 | 审计 |
+|---|---|---|---|---|---|---|---|---|---|
+| ACCT-001 | /v1/accounts | POST | name, type(ENTERPRISE), attributes | admin dto, status | 10401 | ADMIN | 30/m | Y | Y |
+| ACCT-002 | /v1/accounts/{id} | GET | - | admin dto + enterprise_attr | 10400 | WEB | 1000/m | N | N |
+| ACCT-003 | /v1/accounts/{id} | PATCH | name?, attributes? | updated admin dto | 10400 | WEB | 30/m | Y | Y |
+| ACCT-004 | /v1/accounts/{id}/upgrade-to-enterprise | POST | enterprise_name, industry?, province?, city? | upgraded admin dto | 10604, 10605 | WEB | 5/m | Y | Y |
+| ACCT-005 | /v1/accounts/{id}/status | PATCH | status, reason | updated dto | 10400, 10402 | ADMIN | 30/m | Y | Y |
+| ACCT-006 | /v1/accounts/{id}/change-logs | GET | page, size | page of change logs | - | WEB | 1000/m | N | N |
+| ACCT-007 | /v1/accounts/{id}/addresses | GET | - | addresses[] | - | WEB | 1000/m | N | N |
+| ACCT-008 | /v1/accounts/{id}/addresses | POST | province/city/district/street/detail/postal_code/recipient/contact_phone/is_default | created address | 10401 | WEB | 30/m | Y | Y |
+| ACCT-009 | /v1/accounts/{id}/addresses/{addrId} | PATCH | partial fields | updated address | 10400 | WEB | 30/m | Y | Y |
+| ACCT-010 | /v1/accounts/{id}/addresses/{addrId} | DELETE | - | - | 10400 | WEB | 30/m | Y | Y |
+| ACCT-011 | /v1/accounts/{id}/tags | GET | - | tags[] | - | WEB | 1000/m | N | N |
+| ACCT-012 | /v1/accounts/{id}/tags | PUT | tags[] or tag_ids[] | final tag_ids[] | 10106 | WEB | 30/m | Y | Y |
+
+### 10.5 REALNAME 域（12 API — REAL-001~012）
+
+| API ID | 路径 | Method | 请求关键字段 | 响应关键字段 | 错误码 | 鉴权 | 限流 | 幂等 | 审计 |
+|---|---|---|---|---|---|---|---|---|---|
+| REAL-001 | /v1/users/{id}/real-name | POST | real_name, id_type, id_no | is_real_named=true | 10402, 10601 | WEB | 5/m | Y | Y |
+| REAL-002 | /v1/users/{id}/real-name | GET | - | real_name_masked, id_type_masked | 10400 | WEB | 1000/m | N | N |
+| REAL-003 | /v1/users/{id}/real-name/logs | GET | page, size | page of real-name logs | - | WEB | 1000/m | N | N |
+| REAL-004 | /v1/accounts/{id}/real-name | POST | legal_person_user_id, credit_no, full_name, business_scope | account real-name dto | 10400, 10602, 10605 | WEB | 5/m | Y | Y |
+| REAL-005 | /v1/accounts/{id}/real-name | GET | version? | real-name dto (current or by version) | 10400 | WEB | 1000/m | N | N |
+| REAL-006 | /v1/accounts/{id}/real-name/logs | GET | version?, page, size | page of account real-name logs | - | WEB | 1000/m | N | N |
+| REAL-007 | /v1/accounts/{id}/real-name/changes | POST | change_type(FULL_NAME/BUSINESS_SCOPE/CREDIT_NO), payload, attachments | change_dto, status=PENDING | 10606 | WEB | 5/m | Y | Y |
+| REAL-008 | /v1/accounts/{id}/real-name/changes | GET | status?, page, size | page of changes | - | WEB | 1000/m | N | N |
+| REAL-009 | /v1/real-name/changes/{id}/confirm | POST | confirm_payload | change_dto (confirmed) | 10402 | WEB | 10/m | Y | Y |
+| REAL-010 | /v1/real-name/changes/{id}/approve | POST | reason? | new version applied | 10400, 10402, 10300 | ADMIN | 20/m | Y | Y |
+| REAL-011 | /v1/real-name/changes/{id}/reject | POST | reason | rejected change dto | 10402 | ADMIN | 20/m | Y | Y |
+| REAL-012 | /v1/real-name/changes/{id} | GET | - | detailed change dto | 10400 | WEB | 1000/m | N | N |
+
+### 10.6 MEMBERSHIP 域（21 API — MEMB-001~021）
+
+| API ID | 路径 | Method | 请求关键字段 | 响应关键字段 | 错误码 | 鉴权 | 限流 | 幂等 | 审计 |
+|---|---|---|---|---|---|---|---|---|---|
+| MEMB-001 | /v1/accounts/{id}/roles | GET | - | roles[] | - | WEB | 1000/m | N | N |
+| MEMB-002 | /v1/accounts/{id}/roles | POST | name, display_name?, sort_order? | created role | 10401 | WEB | 30/m | Y | Y |
+| MEMB-003 | /v1/accounts/{id}/roles/{roleId} | PATCH | display_name?, sort_order? | updated role | 10400, 10402 | WEB | 30/m | Y | Y |
+| MEMB-004 | /v1/accounts/{id}/roles/{roleId} | DELETE | - | - | 10400, 10402 | WEB | 30/m | Y | Y |
+| MEMB-005 | /v1/accounts/{id}/invitations | POST | user_id, role_id, remark? | invitation_dto (PENDING) | 10400, 10401 | WEB | 100/m | Y | Y |
+| MEMB-006 | /v1/accounts/{id}/invitations | GET | - | pending invitations[] | - | WEB | 1000/m | N | N |
+| MEMB-007 | /v1/invitations/{id}/accept | POST | - | membership dto (ACTIVE) | 10402 | WEB | 30/m | Y | Y |
+| MEMB-008 | /v1/invitations/{id}/reject | POST | reason? | membership dto (REJECTED) | 10402 | WEB | 30/m | Y | Y |
+| MEMB-009 | /v1/accounts/{id}/members | GET | status?, role_id?, page, size | page of members | - | WEB | 1000/m | N | N |
+| MEMB-010 | /v1/accounts/{id}/members/{userId} | GET | - | member dto + tags[] | 10400 | WEB | 1000/m | N | N |
+| MEMB-011 | /v1/accounts/{id}/members/{userId}/role | PATCH | role_id | updated member | 10400 | WEB | 30/m | Y | Y |
+| MEMB-012 | /v1/accounts/{id}/members/{userId}/status | PATCH | status(SUSPEND/RESUME), reason | updated member | 10400, 10402 | WEB | 30/m | Y | Y |
+| MEMB-013 | /v1/accounts/{id}/members/{userId} | DELETE | reason? | - | 10400, 10609, 10610 | WEB | 30/m | Y | Y |
+| MEMB-014 | /v1/accounts/{id}/members/{userId}/leave | POST | - | member dto (REMOVED) | 10400 | WEB | 30/m | Y | Y |
+| MEMB-015 | /v1/accounts/{id}/members/{userId}/audit | GET | page, size | page of membership audit logs | - | WEB | 1000/m | N | N |
+| MEMB-016 | /v1/memberships/{id}/tags | GET | - | membership tags[] | - | WEB | 1000/m | N | N |
+| MEMB-017 | /v1/memberships/{id}/tags | PUT | tag_ids[] or tags[] | final tag_ids[] | 10106 | WEB | 30/m | Y | Y |
+| MEMB-018 | /v1/accounts/{id}/members/batch-import | POST | members[{phone, role_id/role_name, remark}] | successes[], failures[] (10700 partial) | 10611, 10401 | WEB | 5/m | Y | Y |
+| MEMB-019 | /v1/accounts/{id}/members/batch-remove | POST | user_ids[] | successes[], failures[] | 10400 | WEB | 5/m | Y | Y |
+| MEMB-020 | /v1/accounts/{id}/members/batch-role | PATCH | user_ids[], role_id | successes[], failures[] | 10400 | WEB | 5/m | Y | Y |
+| MEMB-021 | /v1/accounts/{id}/members/batch-export | GET | status?, role_id? | members[] | - | WEB | 30/m | N | N |
+
+### 10.7 错误码速查
+
+详见 §5。本节契约涉及的非常用业务码：
+
+| 错误码 | 触发场景 | 出现于 |
+|---|---|---|
+| 10601 | 身份证号已实名（uk_id_no_hash 冲突） | REAL-001 |
+| 10602 | 信用代码已实名（uk_credit_no_hash 冲突） | REAL-004 |
+| 10603 | 实名不可撤销（业务规则） | REAL-* |
+| 10604 | 已是企业号（升级不可逆） | ACCT-004 |
+| 10605 | 操作人未完成个人实名 | ACCT-004, REAL-004 |
+| 10606 | 已有待审批变更（双重申请拦截） | REAL-007 |
+| 10607 | 超过绑定上限 | USER-009 |
+| 10608 | 系统角色不可删 | MEMB-004 |
+| 10609 | 所有者不可移除（需先变更所有者） | MEMB-013 |
+| 10610 | 法人不可移除（需先变更法人） | MEMB-013 |
+| 10611 | 用户未注册（按 phone 导入失败） | MEMB-018 |
+| 10612 | 超过账户成员配额 | MEMB-005 (预留) |
+| 10613 | 合并冲突 | USER-018 |
+| 10614 | 合并前置条件不满足 | USER-018 |
+| 10700 | 部分成功（批量 import/remove/role-change） | MEMB-018/019/020 |
