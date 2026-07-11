@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import fun.commons.iam4j.identity.dto.*;
 import fun.commons.iam4j.identity.entity.*;
 import fun.commons.iam4j.identity.exception.IamBizException;
+import fun.commons.iam4j.identity.kms.KmsClient;
 import fun.commons.iam4j.identity.mapper.*;
 import fun.commons.iam4j.identity.service.impl.IamUserServiceImpl;
 import fun.commons.iam4j.identity.util.IdUtils;
@@ -54,6 +55,7 @@ class IamUserServiceImplTest {
     @Mock IamAccountMapper accountMapper;
     @Mock IamPlatformMapper platformMapper;
     @Mock IamUserMergeLogMapper mergeLogMapper;
+    @Mock fun.commons.iam4j.identity.kms.KmsClient kmsClient;
 
     /** 32 字节 AES-256-GCM 密钥 — 由 framework4j-sensitive 派生，自洽不依赖 Redis/DB */
     private final byte[] aesKeyBytes = AesGcmCryptoUtil.deriveKey("iam4j-test-aes-key-32-chars-min-padding");
@@ -69,9 +71,10 @@ class IamUserServiceImplTest {
         idUtilsMock = Mockito.mockStatic(IdUtils.class);
         idUtilsMock.when(IdUtils::nextId).thenReturn(1000L, 2000L, 3000L, 4000L, 5000L, 6000L, 7000L, 8000L);
         // 手动构造 service（注入 byte[] keyBytes，绕过 @InjectMocks 不支持非 mock 字段的限制）
+        when(kmsClient.getAesKey()).thenReturn(aesKeyBytes);
         service = new IamUserServiceImpl(userMapper, phoneMapper, emailMapper, bindMapper,
                 realNameMapper, tagMapper, tagDictMapper, accountMapper, platformMapper,
-                mergeLogMapper, aesKeyBytes);
+                mergeLogMapper, kmsClient);
     }
 
     @org.junit.jupiter.api.AfterEach

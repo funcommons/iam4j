@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import fun.commons.framework4j.sensitive.util.AesGcmCryptoUtil;
 import fun.commons.iam4j.identity.context.OperatorContext;
 import fun.commons.iam4j.identity.dto.*;
+import fun.commons.iam4j.identity.kms.KmsClient;
 import fun.commons.iam4j.identity.dto.ErrorCode;
 import fun.commons.iam4j.identity.entity.*;
 import fun.commons.iam4j.identity.exception.IamBizException;
@@ -40,7 +41,7 @@ public class IamRealNameServiceImpl implements IamRealNameService {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
 
-    private final byte[] aesKeyBytes;
+    private final KmsClient kmsClient;
     private final IamUserRealNameMapper userRealNameMapper;
     private final IamUserRealNameLogMapper userRealNameLogMapper;
     private final IamAccountRealNameMapper accountRealNameMapper;
@@ -71,7 +72,7 @@ public class IamRealNameServiceImpl implements IamRealNameService {
         row.setRealName(req.realName());
         row.setIdType(req.idType());
         row.setIdNoHash(idNoHash);
-        row.setIdNoEncrypted(AesGcmCryptoUtil.encrypt(aesKeyBytes, req.idNo()).getBytes(StandardCharsets.UTF_8));
+        row.setIdNoEncrypted(AesGcmCryptoUtil.encrypt(kmsClient.getAesKey(), req.idNo()).getBytes(StandardCharsets.UTF_8));
         row.setVerifiedAt(OffsetDateTime.now());
         userRealNameMapper.insert(row);
 
@@ -149,7 +150,7 @@ public class IamRealNameServiceImpl implements IamRealNameService {
         row.setVersion(1);
         row.setLegalPersonUserId(req.legalPersonUserId());
         row.setCreditNoHash(creditNoHash);
-        row.setCreditNoEncrypted(AesGcmCryptoUtil.encrypt(aesKeyBytes, req.creditNo()).getBytes(StandardCharsets.UTF_8));
+        row.setCreditNoEncrypted(AesGcmCryptoUtil.encrypt(kmsClient.getAesKey(), req.creditNo()).getBytes(StandardCharsets.UTF_8));
         row.setFullName(req.fullName());
         row.setBusinessScope(req.businessScope() == null ? "" : req.businessScope());
         row.setVerifiedAt(OffsetDateTime.now());
@@ -374,7 +375,7 @@ public class IamRealNameServiceImpl implements IamRealNameService {
                 if (v != null) {
                     String hash = sha256Hex(v.toString());
                     newVer.setCreditNoHash(hash);
-                    newVer.setCreditNoEncrypted(AesGcmCryptoUtil.encrypt(aesKeyBytes, v.toString()).getBytes(StandardCharsets.UTF_8));
+                    newVer.setCreditNoEncrypted(AesGcmCryptoUtil.encrypt(kmsClient.getAesKey(), v.toString()).getBytes(StandardCharsets.UTF_8));
                 }
             }
             case "BUSINESS_SCOPE" -> {

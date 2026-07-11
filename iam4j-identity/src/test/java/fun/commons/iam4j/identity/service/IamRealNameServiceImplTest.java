@@ -3,6 +3,7 @@ package fun.commons.iam4j.identity.service;
 import fun.commons.iam4j.identity.dto.*;
 import fun.commons.iam4j.identity.entity.*;
 import fun.commons.iam4j.identity.exception.IamBizException;
+import fun.commons.iam4j.identity.kms.KmsClient;
 import fun.commons.iam4j.identity.mapper.*;
 import fun.commons.iam4j.identity.service.impl.IamRealNameServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,6 +41,7 @@ class IamRealNameServiceImplTest {
     @Mock IamAccountMapper accountMapper;
     @Mock IamAccountChangeLogMapper accountChangeLogMapper;
     @Mock IamEnterpriseAttrMapper enterpriseAttrMapper;
+    @Mock KmsClient kmsClient;
 
     byte[] aesKey;
     IamRealNameServiceImpl service;
@@ -47,9 +49,10 @@ class IamRealNameServiceImplTest {
     @BeforeEach
     void setUp() {
         // 32 字节固定 key for test
-        aesKey = new byte[32];
+        byte[] aesKey = new byte[32];
         for (int i = 0; i < 32; i++) aesKey[i] = (byte) i;
-        service = new IamRealNameServiceImpl(aesKey, userRealNameMapper, userRealNameLogMapper,
+        when(kmsClient.getAesKey()).thenReturn(aesKey);
+        service = new IamRealNameServiceImpl(kmsClient, userRealNameMapper, userRealNameLogMapper,
                 accountRealNameMapper, accountRealNameLogMapper, changeLogMapper,
                 accountMapper, accountChangeLogMapper, enterpriseAttrMapper);
     }

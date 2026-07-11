@@ -19,6 +19,8 @@ import fun.commons.iam4j.identity.client.impl.RemoteIamMembershipClient;
 import fun.commons.iam4j.identity.client.impl.RemoteIamPlatformClient;
 import fun.commons.iam4j.identity.client.impl.RemoteIamRealNameClient;
 import fun.commons.iam4j.identity.client.impl.RemoteIamUserClient;
+import fun.commons.iam4j.identity.kms.KmsClient;
+import fun.commons.iam4j.identity.kms.LocalKmsClient;
 import fun.commons.iam4j.identity.properties.IamIdentityProperties;
 import fun.commons.iam4j.identity.service.IamAccountService;
 import fun.commons.iam4j.identity.service.IamMembershipService;
@@ -65,6 +67,18 @@ public class IamIdentityAutoConfiguration {
     @ConditionalOnMissingBean(name = "identityHttpTransport")
     public HttpTransport identityHttpTransport(RestTemplate identityRestTemplate) {
         return new RestTemplateHttpTransport(identityRestTemplate);
+    }
+
+    /**
+     * KMS 客户端 — 默认 {@link LocalKmsClient}，首次启动生成 AES-256 随机密钥写到 {@code ~/.iam4j/kms.key}。
+     * 生产请将本 bean 替换为 {@code @Primary AwsKmsClient} / {@code VaultKmsClient} 等实现。
+     */
+    @Bean
+    @ConditionalOnMissingBean(KmsClient.class)
+    public KmsClient kmsClient() {
+        LocalKmsClient client = new LocalKmsClient();
+        log.info("[iam4j-identity] KMS client active: {}", client.keyAlias());
+        return client;
     }
 
     @Bean

@@ -2,6 +2,7 @@ package fun.commons.iam4j.identity.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import fun.commons.iam4j.identity.dto.*;
+import fun.commons.iam4j.identity.kms.KmsClient;
 import fun.commons.iam4j.identity.entity.*;
 import fun.commons.iam4j.identity.exception.IamBizException;
 import fun.commons.iam4j.identity.mapper.*;
@@ -41,10 +42,10 @@ public class IamUserServiceImpl implements IamUserService {
     private final IamPlatformMapper platformMapper;
     private final IamUserMergeLogMapper mergeLogMapper;
     /**
-     * AES-256-GCM 密钥（32 字节），由 framework4j-sensitive 的 {@code sensitiveAesKeyBytes} bean 注入。
-     * <p>生产环境必须从 KMS 取 32 字节随机密钥，配置 {@code framework4j.sensitive.encryption-key}（≥32 字符）。
+     * AES-256-GCM 密钥（32 字节），从 {@link KmsClient} 装载（默认 {@link fun.commons.iam4j.identity.kms.LocalKmsClient}）。
+     * <p>生产环境请注入 KMS 实现（AWS KMS / Vault / 国产化），禁止使用 stub。
      */
-    private final byte[] aesKeyBytes;
+    private final KmsClient kmsClient;
 
     // ============================================================
     // USER-001 创建用户
@@ -82,7 +83,7 @@ public class IamUserServiceImpl implements IamUserService {
         phone.setId(phoneRowId);
         phone.setUserId(userId);
         phone.setPhoneHash(phoneHash);
-        phone.setPhoneEncrypted(AesGcmCryptoUtil.encrypt(aesKeyBytes, req.phone()).getBytes(StandardCharsets.UTF_8));
+        phone.setPhoneEncrypted(AesGcmCryptoUtil.encrypt(kmsClient.getAesKey(), req.phone()).getBytes(StandardCharsets.UTF_8));
         phone.setIsPrimary(true);
         phoneMapper.insert(phone);
 
@@ -161,7 +162,7 @@ public class IamUserServiceImpl implements IamUserService {
         phone.setId(phoneId);
         phone.setUserId(uid);
         phone.setPhoneHash(hash);
-        phone.setPhoneEncrypted(AesGcmCryptoUtil.encrypt(aesKeyBytes, req.phone()).getBytes(StandardCharsets.UTF_8));
+        phone.setPhoneEncrypted(AesGcmCryptoUtil.encrypt(kmsClient.getAesKey(), req.phone()).getBytes(StandardCharsets.UTF_8));
         phone.setIsPrimary(primary);
         phoneMapper.insert(phone);
 
@@ -677,7 +678,7 @@ public class IamUserServiceImpl implements IamUserService {
 
     private UserDto toUserDto(IamUserDO user, IamUserPhoneDO phone, IamUserEmailDO email, Boolean verified) {
         String phonePlain = phone == null || phone.getPhoneEncrypted() == null ? null
-                : AesGcmCryptoUtil.decrypt(aesKeyBytes, new String(phone.getPhoneEncrypted(), StandardCharsets.UTF_8));
+                : AesGcmCryptoUtil.decrypt(kmsClient.getAesKey(), new String(phone.getPhoneEncrypted(), StandardCharsets.UTF_8));
         return new UserDto(
                 String.valueOf(user.getId()),
                 user.getNickname(),
@@ -695,7 +696,7 @@ public class IamUserServiceImpl implements IamUserService {
 
     private UserPhoneDto toPhoneDto(IamUserPhoneDO p) {
         String phonePlain = p.getPhoneEncrypted() == null ? null
-                : AesGcmCryptoUtil.decrypt(aesKeyBytes, new String(p.getPhoneEncrypted(), StandardCharsets.UTF_8));
+                : AesGcmCryptoUtil.decrypt(kmsClient.getAesKey(), new String(p.getPhoneEncrypted(), StandardCharsets.UTF_8));
         return new UserPhoneDto(
                 String.valueOf(p.getId()),
                 String.valueOf(p.getUserId()),
