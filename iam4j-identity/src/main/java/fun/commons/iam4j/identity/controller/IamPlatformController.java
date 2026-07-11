@@ -3,6 +3,8 @@ package fun.commons.iam4j.identity.controller;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import fun.commons.framework4j.web.ApiResponse;
 import fun.commons.framework4j.accesstoken.annotation.RequiresToken;
+import fun.commons.framework4j.audit.annotation.Auditable;
+import fun.commons.framework4j.ratelimit.annotation.RateLimit;
 import fun.commons.iam4j.identity.dto.*;
 import fun.commons.iam4j.identity.service.IamPlatformService;
 import jakarta.validation.Valid;
@@ -60,12 +62,15 @@ public class IamPlatformController {
     }
 
     @RequiresToken("WEB")
+    @Auditable(action = "PLATFORM_CREATE", targetType = "platform", targetIdSpel = "#req.platformType()")
+    @RateLimit(scope = "user", limit = 20, window = "1m")
     @PostMapping("/admin/third-party-platforms")
     public ApiResponse<PlatformAdminDto> create(@Valid @RequestBody CreatePlatformRequest req) {
         return ApiResponse.success(platformService.create(req));
     }
 
     @RequiresToken("WEB")
+    @Auditable(action = "PLATFORM_UPDATE", targetType = "platform", targetIdSpel = "#platformId")
     @PatchMapping("/admin/third-party-platforms/{platformId}")
     public ApiResponse<PlatformAdminDto> update(@PathVariable String platformId,
                                                  @Valid @RequestBody UpdatePlatformRequest req) {
@@ -73,6 +78,7 @@ public class IamPlatformController {
     }
 
     @RequiresToken("WEB")
+    @Auditable(action = "PLATFORM_STATUS", targetType = "platform", targetIdSpel = "#platformId")
     @PatchMapping("/admin/third-party-platforms/{platformId}/status")
     public ApiResponse<PlatformAdminDto> changeStatus(@PathVariable String platformId,
                                                        @Valid @RequestBody ChangePlatformStatusRequest req) {

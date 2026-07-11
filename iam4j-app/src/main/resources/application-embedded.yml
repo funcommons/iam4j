@@ -25,6 +25,8 @@ framework4j:
     enabled: false
   sql-tracing:
     enabled: false   # embedded 模式无 HTTP 链路，关闭避免 noop 干扰
+  audit:
+    enabled: false   # embedded 模式无 DB session；@Auditable 注解被禁用，调用 controller 时无 AOP 拦截
 
 logging:
   level:

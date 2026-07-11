@@ -2,6 +2,8 @@ package fun.commons.iam4j.identity.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import fun.commons.framework4j.accesstoken.annotation.RequiresToken;
+import fun.commons.framework4j.audit.annotation.Auditable;
+import fun.commons.framework4j.ratelimit.annotation.RateLimit;
 import fun.commons.framework4j.web.ApiResponse;
 import fun.commons.iam4j.identity.dto.*;
 import fun.commons.iam4j.identity.service.IamMembershipService;
@@ -65,6 +67,8 @@ public class IamMembershipController {
     // ============ 邀请 (MEMB-005~008) ============
 
     @RequiresToken("WEB")
+    @Auditable(action = "MEMBER_INVITE", targetType = "membership", targetIdSpel = "#accountId + ':' + #req.userId()")
+    @RateLimit(scope = "user", limit = 100, window = "1m")
     @PostMapping("/v1/accounts/{accountId}/invitations")
     public ApiResponse<InvitationDto> invite(@PathVariable Long accountId,
                                              @Valid @RequestBody InviteMemberRequest req) {
@@ -170,6 +174,8 @@ public class IamMembershipController {
     // ============ 批量 (MEMB-018~021) ============
 
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 5, window = "1m")
+    @Auditable(action = "MEMBER_BATCH_IMPORT", targetType = "account", targetIdSpel = "#accountId")
     @PostMapping("/v1/accounts/{accountId}/members/batch-import")
     public ApiResponse<BatchMembersResponse> batchImport(@PathVariable Long accountId,
                                                           @Valid @RequestBody BatchImportMembersRequest req) {
@@ -177,6 +183,8 @@ public class IamMembershipController {
     }
 
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 5, window = "1m")
+    @Auditable(action = "MEMBER_BATCH_REMOVE", targetType = "account", targetIdSpel = "#accountId")
     @PostMapping("/v1/accounts/{accountId}/members/batch-remove")
     public ApiResponse<BatchMembersResponse> batchRemove(@PathVariable Long accountId,
                                                           @Valid @RequestBody BatchRemoveMembersRequest req) {
@@ -184,6 +192,8 @@ public class IamMembershipController {
     }
 
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 5, window = "1m")
+    @Auditable(action = "MEMBER_BATCH_ROLE", targetType = "account", targetIdSpel = "#accountId")
     @PatchMapping("/v1/accounts/{accountId}/members/batch-role")
     public ApiResponse<BatchMembersResponse> batchChangeRole(@PathVariable Long accountId,
                                                               @Valid @RequestBody BatchChangeRoleRequest req) {
