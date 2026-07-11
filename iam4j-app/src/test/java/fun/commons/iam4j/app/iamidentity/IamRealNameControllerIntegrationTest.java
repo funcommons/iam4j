@@ -16,6 +16,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -29,6 +30,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 重点覆盖：REAL-001 AES 加密 + REAL-004 多表事务 + REAL-011 approve 复杂流程。
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@TestPropertySource(properties = {
+        "framework4j.access-token.path-patterns=",})
 @ActiveProfiles("service")
 @DisplayName("IamRealNameController — 12 API 集成测试")
 class IamRealNameControllerIntegrationTest {

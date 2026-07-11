@@ -15,27 +15,30 @@ iam4j:
     mode: service
 
 # ====================================================================
-# framework4j-access-token — 脚手架阶段 path-patterns 留空，待下迭代接认证服务后启用
-# 启用时改为：
-#   framework4j:
-#     access-token:
-#       enabled: true
-#       redis-name: default
-#       policies:
-#         S2S:
-#           key: [user_id, service_name]
-#           expire-time: 7200
-#           auto-renew: true
-#           renew-increment: 1800
-#       path-patterns:
-#         - /v1/**
-#         - /v3/api-docs/**
-#         - /swagger-ui/**
-#         - /swagger-ui.html
-#       whitelist-paths:
-#         - /v1/health
-#         - /actuator/**
+# framework4j — service 模式启用 access-token + rate-limit
+# 集成测试 AccessTokenFlowIntegrationTest / RateLimitIntegrationTest
 # ====================================================================
+framework4j:
+  access-token:
+    enabled: true
+    redis-name: default
+    secret-key: ${IAM4J_JWT_SECRET:change-me-min-32-chars-bbbbbbbbbbbbbbbbbbbbbbbb}
+    hash-salt: ${IAM4J_HASH_SALT:change-me-cccccccccccccccccccccccc}
+    policies:
+      WEB:
+        key: [uid]
+        expire-time: 7200
+        auto-renew: false
+    path-patterns:
+      - /v1/**
+    exclude-path-patterns:
+      - /v1/health
+  rate-limit:
+    enabled: true
+    whitelist-paths:
+      - /v1/health
+      - /actuator/**
+    whitelist-ips: []
 
 # ====================================================================
 # springdoc / Knife4j — OpenAPI 文档
@@ -53,15 +56,3 @@ knife4j:
   enable: true
   setting:
     language: zh_cn
-
-# ====================================================================
-# framework4j-rate-limit — service 模式启用（脚手架测试 / 生产）
-# 集成测试触发 batch endpoints 5/m limit 时会得到 10500
-# ====================================================================
-framework4j:
-  rate-limit:
-    enabled: true
-    whitelist-paths:
-      - /v1/health
-      - /actuator/**
-    whitelist-ips: []    # 不白名单本地 IP，让限流测试可以验证

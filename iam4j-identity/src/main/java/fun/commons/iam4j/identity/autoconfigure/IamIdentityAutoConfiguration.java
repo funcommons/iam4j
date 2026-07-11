@@ -43,8 +43,8 @@ import org.springframework.util.Assert;
 import org.springframework.web.client.RestTemplate;
 
 @Slf4j
-@AutoConfiguration(after = org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration.class)
-@EnableConfigurationProperties(IamIdentityProperties.class)
+@org.springframework.context.annotation.Configuration
+@org.springframework.boot.context.properties.EnableConfigurationProperties(IamIdentityProperties.class)
 @MapperScan("fun.commons.iam4j.identity.mapper")
 @ComponentScan(basePackages = "fun.commons.iam4j.identity")
 public class IamIdentityAutoConfiguration {
@@ -106,6 +106,46 @@ public class IamIdentityAutoConfiguration {
         interceptor.addInnerInterceptor(pagination);
         interceptor.addInnerInterceptor(new OptimisticLockerInnerInterceptor());
         return interceptor;
+    }
+
+    /**
+     * 显式激活 framework4j AccessTokenWebMvcConfig — 该类在 framework4j-accesstoken v1.1.1 未被
+     * spring-autoconfigure.imports 列出（已知 framework4j bug），所以我们自己 @Bean 化，
+     * 让 TokenInterceptor 注册到 {@code path-patterns: [/v1/**]}。
+     * <p>framework4j 修好 import 后把这个 bean 删除即可。
+     */
+    /**
+     * 显式激活 framework4j AccessTokenWebMvcConfig — 该类在 framework4j-accesstoken v1.1.1
+     * 未被 spring-autoconfigure.imports 列出（framework4j bug），所以我们自己 @Bean 化，
+     * 让 TokenInterceptor 注册到 {@code path-patterns: [/v1/**]}。
+     * <p>framework4j 修好 import 后可删除此 bean。
+     */
+    @Bean(name = "identityAccessTokenWebMvcConfig")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication(
+            type = org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type.SERVLET)
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(
+            type = "fun.commons.framework4j.accesstoken.interceptor.TokenInterceptor")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            prefix = "framework4j.access-token", name = "enabled", havingValue = "true")
+    public org.springframework.web.servlet.config.annotation.WebMvcConfigurer identityAccessTokenWebMvcConfig(
+            fun.commons.framework4j.accesstoken.interceptor.TokenInterceptor tokenInterceptor,
+            fun.commons.framework4j.accesstoken.config.AccessTokenProperties properties) {
+        return new org.springframework.web.servlet.config.annotation.WebMvcConfigurer() {
+            @Override
+            public void addInterceptors(org.springframework.web.servlet.config.annotation.InterceptorRegistry registry) {
+                // path-patterns 为空（如 @TestPropertySource 显式覆盖关闭鉴权），跳过拦截器注册
+                java.util.List<String> paths = properties.getPathPatterns();
+                if (paths == null || paths.isEmpty()) {
+                    log.info("[iam4j-identity] TokenInterceptor SKIPPED — framework4j.access-token.path-patterns empty (test disabled token)");
+                    return;
+                }
+                var reg = registry.addInterceptor(tokenInterceptor).addPathPatterns(paths);
+                if (!org.springframework.util.CollectionUtils.isEmpty(properties.getExcludePathPatterns())) {
+                    reg.excludePathPatterns(properties.getExcludePathPatterns());
+                }
+                log.info("[iam4j-identity] TokenInterceptor registered for pathPatterns={}", paths);
+            }
+        };
     }
 
     @Bean

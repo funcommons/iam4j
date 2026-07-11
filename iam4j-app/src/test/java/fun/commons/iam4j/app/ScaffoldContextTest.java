@@ -21,6 +21,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -70,6 +71,9 @@ class ScaffoldContextTest {
     @Nested
     @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
     @ActiveProfiles("service")
+    @TestPropertySource(properties = {
+            "framework4j.access-token.path-patterns="
+    })
     @DisplayName("mode=local + enable-api=true：3 starter 装配 + HTTP 可达")
     class LocalEnableApiContextTest {
 

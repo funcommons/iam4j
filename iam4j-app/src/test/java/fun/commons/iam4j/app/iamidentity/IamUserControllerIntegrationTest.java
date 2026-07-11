@@ -15,6 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -27,6 +28,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * IamUserController 17 endpoint 集成测试 — 端到端跑通 HTTP → Service → DB → HTTP 链路。
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@TestPropertySource(properties = {
+        "framework4j.access-token.path-patterns=",})
 @ActiveProfiles("service")
 @DisplayName("IamUserController — 17 endpoint 集成测试")
 class IamUserControllerIntegrationTest {
