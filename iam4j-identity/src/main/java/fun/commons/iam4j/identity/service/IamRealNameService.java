@@ -37,7 +37,7 @@ public interface IamRealNameService {
     // ============ 变更申请（REAL-007~012） ============
 
     /** REAL-007 申请变更 */
-    AccountRealNameChangeDto applyChange(String accountId, ApplyChangeRequest req, long operatorUserId);
+    AccountRealNameChangeDto applyChange(String accountId, ApplyChangeRequest req);
 
     /** REAL-008 变更历史 */
     IPage<AccountRealNameChangeDto> listChanges(String accountId, ChangeLogQuery q);

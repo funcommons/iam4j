@@ -19,7 +19,7 @@ public class LocalIamRealNameClient implements IamRealNameClient {
     @Override public AccountRealNameDto submitEnterpriseRealName(String accountId, SubmitEnterpriseRealNameRequest req) { return service.submitEnterpriseRealName(accountId, req); }
     @Override public AccountRealNameDto getEnterpriseRealName(String accountId, Integer version) { return service.getEnterpriseRealName(accountId, version); }
     @Override public IPage<AccountRealNameLogDto> listEnterpriseRealNameLogs(String accountId, Integer version, int page, int size) { return service.listEnterpriseRealNameLogs(accountId, version, page, size); }
-    @Override public AccountRealNameChangeDto applyChange(String accountId, ApplyChangeRequest req, long operatorUserId) { return service.applyChange(accountId, req, operatorUserId); }
+    @Override public AccountRealNameChangeDto applyChange(String accountId, ApplyChangeRequest req) { return service.applyChange(accountId, req); }
     @Override public IPage<AccountRealNameChangeDto> listChanges(String accountId, ChangeLogQuery q) { return service.listChanges(accountId, q); }
     @Override public AccountRealNameChangeDto getChange(String accountId, String changeId) { return service.getChange(accountId, changeId); }
     @Override public AccountRealNameChangeDto confirmChange(String accountId, String changeId, ConfirmChangeRequest req) { return service.confirmChange(accountId, changeId, req); }

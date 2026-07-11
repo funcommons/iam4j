@@ -28,17 +28,17 @@ public interface IamMembershipService {
 
     // ============ 邀请 (MEMB-005~008) ============
 
-    /** MEMB-005 邀请成员（创建 PENDING membership） */
-    InvitationDto invite(Long accountId, InviteMemberRequest req, long operatorUserId);
+    /** MEMB-005 邀请成员（创建 PENDING membership）— 操作者从 {@code OperatorContext.currentUserId()} 读取 */
+    InvitationDto invite(Long accountId, InviteMemberRequest req);
 
     /** MEMB-006 列待处理邀请 */
     List<InvitationDto> listPendingInvitations(Long accountId);
 
-    /** MEMB-007 接受邀请 */
-    MembershipDto accept(Long invitationId, long operatorUserId);
+    /** MEMB-007 接受邀请 — 操作者从 {@code OperatorContext} 读取 */
+    MembershipDto accept(Long invitationId);
 
-    /** MEMB-008 拒绝邀请 */
-    MembershipDto reject(Long invitationId, long operatorUserId, String reason);
+    /** MEMB-008 拒绝邀请 — 操作者从 {@code OperatorContext} 读取 */
+    MembershipDto reject(Long invitationId, String reason);
 
     // ============ 成员 (MEMB-009~014) ============
 
@@ -73,14 +73,14 @@ public interface IamMembershipService {
 
     // ============ 批量 (MEMB-018~021) ============
 
-    /** MEMB-018 批量导入 */
-    BatchMembersResponse batchImport(Long accountId, BatchImportMembersRequest req, long operatorUserId);
+    /** MEMB-018 批量导入 — 操作者从 {@code OperatorContext} 读取 */
+    BatchMembersResponse batchImport(Long accountId, BatchImportMembersRequest req);
 
-    /** MEMB-019 批量移除 */
-    BatchMembersResponse batchRemove(Long accountId, BatchRemoveMembersRequest req, long operatorUserId);
+    /** MEMB-019 批量移除 — 操作者从 {@code OperatorContext} 读取 */
+    BatchMembersResponse batchRemove(Long accountId, BatchRemoveMembersRequest req);
 
-    /** MEMB-020 批量改角色 */
-    BatchMembersResponse batchChangeRole(Long accountId, BatchChangeRoleRequest req, long operatorUserId);
+    /** MEMB-020 批量改角色 — 操作者从 {@code OperatorContext} 读取 */
+    BatchMembersResponse batchChangeRole(Long accountId, BatchChangeRoleRequest req);
 
     /** MEMB-021 批量导出（MEMB-021 简化为 JSON 流） */
     List<MembershipDto> batchExport(Long accountId, String status, Long roleId);

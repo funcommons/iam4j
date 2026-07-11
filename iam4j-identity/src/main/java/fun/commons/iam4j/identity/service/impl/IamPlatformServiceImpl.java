@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import fun.commons.iam4j.identity.context.OperatorContext;
 import fun.commons.iam4j.identity.dto.*;
 import fun.commons.iam4j.identity.entity.IamPlatformAuditLogDO;
 import fun.commons.iam4j.identity.entity.IamPlatformDO;
@@ -28,17 +29,14 @@ import java.util.Map;
 
 /**
  * PLAT-001~007 业务实现 — admin 操作全部写审计 + 状态切换校验幂等。
- *
- * <p>operatorId / operatorIp 暂硬编码（0L / "127.0.0.1"），下迭代 S2S 鉴权接入后从 token 上下文读取。
+ * <p>操作者上下文：{@link OperatorContext#currentUserId()} / {@link OperatorContext#currentIp()}
+ * 由调用方 controller 接入 {@code @RequiresToken} 后注入 token 上下文；无 token 兜底 0L / "unknown"。
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class IamPlatformServiceImpl implements IamPlatformService {
-
-    private static final long OPERATOR_ID_DEFAULT = 0L;
-    private static final String OPERATOR_IP_DEFAULT = "127.0.0.1";
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
@@ -104,8 +102,8 @@ public class IamPlatformServiceImpl implements IamPlatformService {
         row.setIsActive(true);
         row.setPlatformExtJson(JsonbTypeHandler.toJson(req.platformExt()));
         row.setRemark(req.remark() == null ? "" : req.remark());
-        row.setCreatedBy(OPERATOR_ID_DEFAULT);
-        row.setUpdatedBy(OPERATOR_ID_DEFAULT);
+        row.setCreatedBy(OperatorContext.currentUserId());
+        row.setUpdatedBy(OperatorContext.currentUserId());
         platformMapper.insert(row);
 
         writeAudit(id, "CREATE", null, row);
@@ -131,7 +129,7 @@ public class IamPlatformServiceImpl implements IamPlatformService {
         if (req.sortOrder() != null) row.setSortOrder(req.sortOrder());
         if (req.platformExt() != null) row.setPlatformExtJson(JsonbTypeHandler.toJson(req.platformExt()));
         if (req.remark() != null) row.setRemark(req.remark());
-        row.setUpdatedBy(OPERATOR_ID_DEFAULT);
+        row.setUpdatedBy(OperatorContext.currentUserId());
         platformMapper.updateById(row);
 
         writeAudit(id, "UPDATE", before, row);
@@ -161,7 +159,7 @@ public class IamPlatformServiceImpl implements IamPlatformService {
 
         IamPlatformDO before = cloneSnapshot(row);
         row.setIsActive(wantActive);
-        row.setUpdatedBy(OPERATOR_ID_DEFAULT);
+        row.setUpdatedBy(OperatorContext.currentUserId());
         platformMapper.updateById(row);
 
         writeAudit(id, wantActive ? "ACTIVATE" : "DEACTIVATE", before, row);
@@ -189,8 +187,8 @@ public class IamPlatformServiceImpl implements IamPlatformService {
         log.setAction(action);
         log.setBeforeValue(before == null ? "{}" : snapshotJson(before));
         log.setAfterValue(after == null ? "{}" : snapshotJson(after));
-        log.setOperatorId(OPERATOR_ID_DEFAULT);
-        log.setOperatorIp(OPERATOR_IP_DEFAULT);
+        log.setOperatorId(OperatorContext.currentUserId());
+        log.setOperatorIp(OperatorContext.currentIp());
         log.setCreatedAt(OffsetDateTime.now());
         auditLogMapper.insert(log);
     }

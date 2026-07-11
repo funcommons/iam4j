@@ -148,7 +148,7 @@ class IamRealNameServiceImplTest {
         when(changeLogMapper.countPendingByAccountId(200L)).thenReturn(1L);
 
         assertThatThrownBy(() -> service.applyChange("200",
-                new ApplyChangeRequest("FULL_NAME", Map.of("full_name", "NewCo"), null, null), 100L))
+                new ApplyChangeRequest("FULL_NAME", Map.of("full_name", "NewCo"), null, null)))
                 .isInstanceOf(IamBizException.class)
                 .hasMessageContaining("已有待审批");
     }

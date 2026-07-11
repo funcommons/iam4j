@@ -37,7 +37,7 @@ public class RemoteIamRealNameClient implements IamRealNameClient {
     }
     @Override public IPage<AccountRealNameLogDto> listEnterpriseRealNameLogs(String accountId, Integer version, int page, int size) { throw notSupported("listEnterpriseRealNameLogs"); }
 
-    @Override public AccountRealNameChangeDto applyChange(String accountId, ApplyChangeRequest req, long operatorUserId) {
+    @Override public AccountRealNameChangeDto applyChange(String accountId, ApplyChangeRequest req) {
         return http.post(base + "/v1/accounts/" + accountId + "/real-name/changes", req, AccountRealNameChangeDto.class);
     }
     @Override public IPage<AccountRealNameChangeDto> listChanges(String accountId, ChangeLogQuery q) { throw notSupported("listChanges"); }

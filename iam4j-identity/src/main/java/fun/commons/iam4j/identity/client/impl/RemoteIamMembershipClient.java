@@ -27,10 +27,10 @@ public class RemoteIamMembershipClient implements IamMembershipClient {
     @Override public RoleDto updateRole(Long accountId, Long roleId, UpdateRoleRequest req) { return http.patch(base + "/v1/accounts/" + accountId + "/roles/" + roleId, req, RoleDto.class); }
     @Override public void deleteRole(Long accountId, Long roleId) { http.get(base + "/v1/accounts/" + accountId + "/roles/" + roleId + "/_delete_marker", Void.class); }
 
-    @Override public InvitationDto invite(Long accountId, InviteMemberRequest req, long operatorUserId) { return http.post(base + "/v1/accounts/" + accountId + "/invitations", req, InvitationDto.class); }
+    @Override public InvitationDto invite(Long accountId, InviteMemberRequest req) { return http.post(base + "/v1/accounts/" + accountId + "/invitations", req, InvitationDto.class); }
     @Override public List<InvitationDto> listPendingInvitations(Long accountId) { return http.get(base + "/v1/accounts/" + accountId + "/invitations", (Class<List<InvitationDto>>) (Class<?>) List.class); }
-    @Override public MembershipDto accept(Long invitationId, long operatorUserId) { return http.post(base + "/v1/invitations/" + invitationId + "/accept", null, MembershipDto.class); }
-    @Override public MembershipDto reject(Long invitationId, long operatorUserId, String reason) { return http.post(base + "/v1/invitations/" + invitationId + "/reject", null, MembershipDto.class); }
+    @Override public MembershipDto accept(Long invitationId) { return http.post(base + "/v1/invitations/" + invitationId + "/accept", null, MembershipDto.class); }
+    @Override public MembershipDto reject(Long invitationId, String reason) { return http.post(base + "/v1/invitations/" + invitationId + "/reject", null, MembershipDto.class); }
 
     @Override public IPage<MembershipDto> pageMembers(Long accountId, String status, Long roleId, int page, int size) { throw notSupported("pageMembers"); }
     @Override public MembershipDto getMember(Long accountId, Long userId) { return http.get(base + "/v1/accounts/" + accountId + "/members/" + userId, MembershipDto.class); }
@@ -43,8 +43,8 @@ public class RemoteIamMembershipClient implements IamMembershipClient {
     @Override public List<MembershipTagDto> getMembershipTags(Long membershipId) { return http.get(base + "/v1/memberships/" + membershipId + "/tags", (Class<List<MembershipTagDto>>) (Class<?>) List.class); }
     @Override public List<Integer> setMembershipTags(Long membershipId, SetMembershipTagsRequest req) { return http.patch(base + "/v1/memberships/" + membershipId + "/tags", req, (Class<List<Integer>>) (Class<?>) List.class); }
 
-    @Override public BatchMembersResponse batchImport(Long accountId, BatchImportMembersRequest req, long operatorUserId) { return http.post(base + "/v1/accounts/" + accountId + "/members/batch-import", req, BatchMembersResponse.class); }
-    @Override public BatchMembersResponse batchRemove(Long accountId, BatchRemoveMembersRequest req, long operatorUserId) { return http.post(base + "/v1/accounts/" + accountId + "/members/batch-remove", req, BatchMembersResponse.class); }
-    @Override public BatchMembersResponse batchChangeRole(Long accountId, BatchChangeRoleRequest req, long operatorUserId) { return http.patch(base + "/v1/accounts/" + accountId + "/members/batch-role", req, BatchMembersResponse.class); }
+    @Override public BatchMembersResponse batchImport(Long accountId, BatchImportMembersRequest req) { return http.post(base + "/v1/accounts/" + accountId + "/members/batch-import", req, BatchMembersResponse.class); }
+    @Override public BatchMembersResponse batchRemove(Long accountId, BatchRemoveMembersRequest req) { return http.post(base + "/v1/accounts/" + accountId + "/members/batch-remove", req, BatchMembersResponse.class); }
+    @Override public BatchMembersResponse batchChangeRole(Long accountId, BatchChangeRoleRequest req) { return http.patch(base + "/v1/accounts/" + accountId + "/members/batch-role", req, BatchMembersResponse.class); }
     @Override public List<MembershipDto> batchExport(Long accountId, String status, Long roleId) { throw notSupported("batchExport"); }
 }

@@ -27,8 +27,8 @@ public interface IamAccountService {
     /** ACCT-003 更新账户（部分字段） */
     AccountAdminDto update(String accountId, UpdateAccountRequest req);
 
-    /** ACCT-004 PERSONAL → ENTERPRISE 升级 */
-    AccountAdminDto upgradeToEnterprise(String accountId, UpgradeToEnterpriseRequest req, long operatorUserId);
+    /** ACCT-004 PERSONAL → ENTERPRISE 升级 — 操作者从 {@code OperatorContext.currentUserId()} 读取 */
+    AccountAdminDto upgradeToEnterprise(String accountId, UpgradeToEnterpriseRequest req);
 
     /** ACCT-005 改账户状态 */
     AccountAdminDto changeStatus(String accountId, ChangeAccountStatusRequest req);

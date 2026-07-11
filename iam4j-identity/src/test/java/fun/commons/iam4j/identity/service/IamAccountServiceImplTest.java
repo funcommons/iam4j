@@ -165,13 +165,13 @@ class IamAccountServiceImplTest {
         @Test
         void upgrade_happyPath_promotesTypeAndInsertsEnterpriseAttr() {
             when(accountMapper.selectActiveById(1L)).thenReturn(accountFixture(1L, "PERSONAL", "ACTIVE"));
-            when(realNameMapper.selectById(100L)).thenReturn(new IamUserRealNameDO());
+            when(realNameMapper.selectById(0L)).thenReturn(new IamUserRealNameDO());  // OperatorContext.currentUserId() returns 0L outside web context
             when(accountMapper.updateById(any())).thenReturn(1);
             when(enterpriseAttrMapper.insert(any())).thenReturn(1);
             when(changeLogMapper.insert(any())).thenReturn(1);
 
             AccountAdminDto out = service.upgradeToEnterprise("1",
-                    new UpgradeToEnterpriseRequest("NewCo", "tech", "BJ", "BJ"), 100L);
+                    new UpgradeToEnterpriseRequest("NewCo", "tech", "BJ", "BJ")) ;
             assertThat(out.type()).isEqualTo("ENTERPRISE");
             assertThat(out.name()).isEqualTo("NewCo");
         }
@@ -180,7 +180,7 @@ class IamAccountServiceImplTest {
         void upgrade_alreadyEnterprise_throws10604() {
             when(accountMapper.selectActiveById(1L)).thenReturn(accountFixture(1L, "ENTERPRISE", "ACTIVE"));
             assertThatThrownBy(() -> service.upgradeToEnterprise("1",
-                    new UpgradeToEnterpriseRequest("x", null, null, null), 100L))
+                    new UpgradeToEnterpriseRequest("x", null, null, null)) )
                     .isInstanceOf(IamBizException.class)
                     .hasMessageContaining("已是企业号");
         }
@@ -190,7 +190,7 @@ class IamAccountServiceImplTest {
             when(accountMapper.selectActiveById(1L)).thenReturn(accountFixture(1L, "PERSONAL", "ACTIVE"));
             when(realNameMapper.selectById(100L)).thenReturn(null);
             assertThatThrownBy(() -> service.upgradeToEnterprise("1",
-                    new UpgradeToEnterpriseRequest("x", null, null, null), 100L))
+                    new UpgradeToEnterpriseRequest("x", null, null, null)) )
                     .isInstanceOf(IamBizException.class)
                     .hasMessageContaining("未实名");
         }

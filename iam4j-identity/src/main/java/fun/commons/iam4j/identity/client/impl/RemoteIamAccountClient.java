@@ -37,7 +37,7 @@ public class RemoteIamAccountClient implements IamAccountClient {
     @Override public AccountAdminDto update(String accountId, UpdateAccountRequest req) {
         return http.patch(remoteUrl + "/v1/accounts/" + accountId, req, AccountAdminDto.class);
     }
-    @Override public AccountAdminDto upgradeToEnterprise(String accountId, UpgradeToEnterpriseRequest req, long operatorUserId) {
+    @Override public AccountAdminDto upgradeToEnterprise(String accountId, UpgradeToEnterpriseRequest req) {
         return http.post(remoteUrl + "/v1/accounts/" + accountId + "/upgrade-to-enterprise", req, AccountAdminDto.class);
     }
     @Override public AccountAdminDto changeStatus(String accountId, ChangeAccountStatusRequest req) {

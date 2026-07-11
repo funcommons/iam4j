@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import fun.commons.framework4j.sensitive.util.AesGcmCryptoUtil;
+import fun.commons.iam4j.identity.context.OperatorContext;
 import fun.commons.iam4j.identity.dto.*;
 import fun.commons.iam4j.identity.dto.ErrorCode;
 import fun.commons.iam4j.identity.entity.*;
@@ -202,7 +203,7 @@ public class IamRealNameServiceImpl implements IamRealNameService {
     // ============================================================
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public AccountRealNameChangeDto applyChange(String accountId, ApplyChangeRequest req, long operatorUserId) {
+    public AccountRealNameChangeDto applyChange(String accountId, ApplyChangeRequest req) {
         long aid = parseId(accountId);
         // 账户必须已企业实名（current 存在）
         IamAccountRealNameDO current = accountRealNameMapper.selectCurrentByAccountId(aid);
@@ -240,7 +241,7 @@ public class IamRealNameServiceImpl implements IamRealNameService {
         row.setChangeType(req.changeType());
         row.setBeforeValue(JsonbTypeHandler.toJson(snapshotAccountRealName(current)));
         row.setAfterValue(JsonbTypeHandler.toJson(req.afterValue()));
-        row.setOperatorId(operatorUserId);
+        row.setOperatorId(OperatorContext.currentUserId());
         row.setApproverId(0L);
         row.setApprovalStatus("PENDING");
         row.setReason(req.reason() == null ? "" : req.reason());

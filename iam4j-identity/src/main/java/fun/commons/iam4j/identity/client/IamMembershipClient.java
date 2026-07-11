@@ -13,10 +13,10 @@ public interface IamMembershipClient {
     RoleDto updateRole(Long accountId, Long roleId, UpdateRoleRequest req);
     void deleteRole(Long accountId, Long roleId);
 
-    InvitationDto invite(Long accountId, InviteMemberRequest req, long operatorUserId);
+    InvitationDto invite(Long accountId, InviteMemberRequest req);
     List<InvitationDto> listPendingInvitations(Long accountId);
-    MembershipDto accept(Long invitationId, long operatorUserId);
-    MembershipDto reject(Long invitationId, long operatorUserId, String reason);
+    MembershipDto accept(Long invitationId);
+    MembershipDto reject(Long invitationId, String reason);
 
     IPage<MembershipDto> pageMembers(Long accountId, String status, Long roleId, int page, int size);
     MembershipDto getMember(Long accountId, Long userId);
@@ -29,8 +29,8 @@ public interface IamMembershipClient {
     List<MembershipTagDto> getMembershipTags(Long membershipId);
     List<Integer> setMembershipTags(Long membershipId, SetMembershipTagsRequest req);
 
-    BatchMembersResponse batchImport(Long accountId, BatchImportMembersRequest req, long operatorUserId);
-    BatchMembersResponse batchRemove(Long accountId, BatchRemoveMembersRequest req, long operatorUserId);
-    BatchMembersResponse batchChangeRole(Long accountId, BatchChangeRoleRequest req, long operatorUserId);
+    BatchMembersResponse batchImport(Long accountId, BatchImportMembersRequest req);
+    BatchMembersResponse batchRemove(Long accountId, BatchRemoveMembersRequest req);
+    BatchMembersResponse batchChangeRole(Long accountId, BatchChangeRoleRequest req);
     List<MembershipDto> batchExport(Long accountId, String status, Long roleId);
 }

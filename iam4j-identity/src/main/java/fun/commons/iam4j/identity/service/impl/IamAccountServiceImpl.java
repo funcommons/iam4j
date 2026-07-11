@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import fun.commons.iam4j.identity.context.OperatorContext;
 import fun.commons.iam4j.identity.dto.*;
 import fun.commons.iam4j.identity.dto.ErrorCode;
 import fun.commons.iam4j.identity.entity.*;
@@ -25,16 +26,14 @@ import java.util.stream.Collectors;
 
 /**
  * ACCT-001~012 业务实现。
- * <p>所有写操作默认硬编码 operatorId=0L / operatorIp="127.0.0.1"，下迭代 S2S 鉴权接入后从 token 上下文读取。
+ * <p>操作者上下文由 {@link OperatorContext} 从 token claims + HTTP 请求读取；
+ * 调用方 controller 接入 {@code @RequiresToken} 后自动注入。
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class IamAccountServiceImpl implements IamAccountService {
-
-    private static final long OPERATOR_ID_DEFAULT = 0L;
-    private static final String OPERATOR_IP_DEFAULT = "127.0.0.1";
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
@@ -126,7 +125,7 @@ public class IamAccountServiceImpl implements IamAccountService {
     // ============================================================
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public AccountAdminDto upgradeToEnterprise(String accountId, UpgradeToEnterpriseRequest req, long operatorUserId) {
+    public AccountAdminDto upgradeToEnterprise(String accountId, UpgradeToEnterpriseRequest req) {
         long id = parseId(accountId);
         IamAccountDO account = accountMapper.selectActiveById(id);
         if (account == null) {
@@ -139,6 +138,7 @@ public class IamAccountServiceImpl implements IamAccountService {
             throw new IamBizException(ErrorCode.STATE_CONFLICT, "账户状态非ACTIVE");
         }
         // 操作人必须个人实名
+        long operatorUserId = OperatorContext.currentUserId();
         IamUserRealNameDO rn = realNameMapper.selectById(operatorUserId);
         if (rn == null) {
             throw new IamBizException(ErrorCode.NOT_REAL_NAMED);
@@ -357,7 +357,7 @@ public class IamAccountServiceImpl implements IamAccountService {
         row.setChangeType(changeType);
         row.setBeforeValue(before == null ? "{}" : toJson(before));
         row.setAfterValue(after == null ? "{}" : toJson(after));
-        row.setOperatorId(OPERATOR_ID_DEFAULT);
+        row.setOperatorId(OperatorContext.currentUserId());
         row.setReason(reason == null ? "" : reason);
         row.setCreatedAt(OffsetDateTime.now());
         changeLogMapper.insert(row);

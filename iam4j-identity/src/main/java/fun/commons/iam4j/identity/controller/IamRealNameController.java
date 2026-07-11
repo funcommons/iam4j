@@ -2,6 +2,7 @@ package fun.commons.iam4j.identity.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import fun.commons.framework4j.web.ApiResponse;
+import fun.commons.framework4j.accesstoken.annotation.RequiresToken;
 import fun.commons.iam4j.identity.dto.*;
 import fun.commons.iam4j.identity.service.IamRealNameService;
 import jakarta.validation.Valid;
@@ -38,17 +39,20 @@ public class IamRealNameController {
 
     // ============ 个人实名 (REAL-001~003) ============
 
+    @RequiresToken("WEB")
     @PostMapping("/v1/users/{userId}/real-name")
     public ApiResponse<RealNameStatusDto> submitPersonal(@PathVariable String userId,
                                                        @Valid @RequestBody SubmitPersonalRealNameRequest req) {
         return ApiResponse.success(service.submitPersonalRealName(userId, req));
     }
 
+    @RequiresToken("WEB")
     @GetMapping("/v1/users/{userId}/real-name")
     public ApiResponse<UserRealNameDetailDto> getPersonal(@PathVariable String userId) {
         return ApiResponse.success(service.getPersonalRealName(userId));
     }
 
+    @RequiresToken("WEB")
     @GetMapping("/v1/users/{userId}/real-name/logs")
     public ApiResponse<IPage<UserRealNameLogDto>> listPersonalLogs(@PathVariable String userId,
                                                                    @RequestParam(defaultValue = "1") int page,
@@ -58,18 +62,21 @@ public class IamRealNameController {
 
     // ============ 企业实名 (REAL-004~006) ============
 
+    @RequiresToken("WEB")
     @PostMapping("/v1/accounts/{accountId}/real-name")
     public ApiResponse<AccountRealNameDto> submitEnterprise(@PathVariable String accountId,
                                                             @Valid @RequestBody SubmitEnterpriseRealNameRequest req) {
         return ApiResponse.success(service.submitEnterpriseRealName(accountId, req));
     }
 
+    @RequiresToken("WEB")
     @GetMapping("/v1/accounts/{accountId}/real-name")
     public ApiResponse<AccountRealNameDto> getEnterprise(@PathVariable String accountId,
                                                         @RequestParam(required = false) Integer version) {
         return ApiResponse.success(service.getEnterpriseRealName(accountId, version));
     }
 
+    @RequiresToken("WEB")
     @GetMapping("/v1/accounts/{accountId}/real-name/logs")
     public ApiResponse<IPage<AccountRealNameLogDto>> listEnterpriseLogs(@PathVariable String accountId,
                                                                         @RequestParam(required = false) Integer version,
@@ -80,25 +87,28 @@ public class IamRealNameController {
 
     // ============ 变更 (REAL-007~012) ============
 
+    @RequiresToken("WEB")
     @PostMapping("/v1/accounts/{accountId}/real-name/changes")
     public ApiResponse<AccountRealNameChangeDto> applyChange(@PathVariable String accountId,
-                                                             @Valid @RequestBody ApplyChangeRequest req,
-                                                             @RequestHeader(value = "X-Operator-User-Id", required = false, defaultValue = "0") long operatorUserId) {
-        return ApiResponse.success(service.applyChange(accountId, req, operatorUserId));
+                                                             @Valid @RequestBody ApplyChangeRequest req) {
+        return ApiResponse.success(service.applyChange(accountId, req));
     }
 
+    @RequiresToken("WEB")
     @GetMapping("/v1/accounts/{accountId}/real-name/changes")
     public ApiResponse<IPage<AccountRealNameChangeDto>> listChanges(@PathVariable String accountId,
                                                                    @Valid @ModelAttribute ChangeLogQuery q) {
         return ApiResponse.success(service.listChanges(accountId, q));
     }
 
+    @RequiresToken("WEB")
     @GetMapping("/v1/accounts/{accountId}/real-name/changes/{changeId}")
     public ApiResponse<AccountRealNameChangeDto> getChange(@PathVariable String accountId,
                                                           @PathVariable String changeId) {
         return ApiResponse.success(service.getChange(accountId, changeId));
     }
 
+    @RequiresToken("WEB")
     @PostMapping("/v1/accounts/{accountId}/real-name/changes/{changeId}/confirm")
     public ApiResponse<AccountRealNameChangeDto> confirmChange(@PathVariable String accountId,
                                                                 @PathVariable String changeId,
@@ -106,6 +116,7 @@ public class IamRealNameController {
         return ApiResponse.success(service.confirmChange(accountId, changeId, req));
     }
 
+    @RequiresToken("WEB")
     @PostMapping("/v1/accounts/{accountId}/real-name/changes/{changeId}/approve")
     public ApiResponse<AccountRealNameChangeDto> approveChange(@PathVariable String accountId,
                                                                @PathVariable String changeId,
@@ -114,6 +125,7 @@ public class IamRealNameController {
         return ApiResponse.success(service.approveChange(accountId, changeId, req, approverUserId));
     }
 
+    @RequiresToken("WEB")
     @PostMapping("/v1/accounts/{accountId}/real-name/changes/{changeId}/reject")
     public ApiResponse<AccountRealNameChangeDto> rejectChange(@PathVariable String accountId,
                                                              @PathVariable String changeId,

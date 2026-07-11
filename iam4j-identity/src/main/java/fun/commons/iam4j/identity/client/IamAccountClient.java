@@ -17,7 +17,7 @@ public interface IamAccountClient {
 
     AccountAdminDto update(String accountId, UpdateAccountRequest req);
 
-    AccountAdminDto upgradeToEnterprise(String accountId, UpgradeToEnterpriseRequest req, long operatorUserId);
+    AccountAdminDto upgradeToEnterprise(String accountId, UpgradeToEnterpriseRequest req);
 
     AccountAdminDto changeStatus(String accountId, ChangeAccountStatusRequest req);
 

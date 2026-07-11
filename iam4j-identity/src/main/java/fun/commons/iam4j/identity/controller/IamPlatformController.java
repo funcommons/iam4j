@@ -2,6 +2,7 @@ package fun.commons.iam4j.identity.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import fun.commons.framework4j.web.ApiResponse;
+import fun.commons.framework4j.accesstoken.annotation.RequiresToken;
 import fun.commons.iam4j.identity.dto.*;
 import fun.commons.iam4j.identity.service.IamPlatformService;
 import jakarta.validation.Valid;
@@ -38,11 +39,13 @@ public class IamPlatformController {
 
     // ============ 业务侧 (PLAT-001/002) ============
 
+    @RequiresToken("WEB")
     @GetMapping("/third-party-platforms")
     public ApiResponse<List<PlatformDto>> listActive() {
         return ApiResponse.success(platformService.listActivePlatforms());
     }
 
+    @RequiresToken("WEB")
     @GetMapping("/third-party-platforms/{platformType}")
     public ApiResponse<PlatformDto> getByType(@PathVariable String platformType) {
         return ApiResponse.success(platformService.getByType(platformType));
@@ -50,28 +53,33 @@ public class IamPlatformController {
 
     // ============ 管理侧 (PLAT-003~007) ============
 
+    @RequiresToken("WEB")
     @GetMapping("/admin/third-party-platforms")
     public ApiResponse<IPage<PlatformAdminDto>> adminList(@Valid @ModelAttribute PlatformListQuery q) {
         return ApiResponse.success(platformService.adminList(q));
     }
 
+    @RequiresToken("WEB")
     @PostMapping("/admin/third-party-platforms")
     public ApiResponse<PlatformAdminDto> create(@Valid @RequestBody CreatePlatformRequest req) {
         return ApiResponse.success(platformService.create(req));
     }
 
+    @RequiresToken("WEB")
     @PatchMapping("/admin/third-party-platforms/{platformId}")
     public ApiResponse<PlatformAdminDto> update(@PathVariable String platformId,
                                                  @Valid @RequestBody UpdatePlatformRequest req) {
         return ApiResponse.success(platformService.update(platformId, req));
     }
 
+    @RequiresToken("WEB")
     @PatchMapping("/admin/third-party-platforms/{platformId}/status")
     public ApiResponse<PlatformAdminDto> changeStatus(@PathVariable String platformId,
                                                        @Valid @RequestBody ChangePlatformStatusRequest req) {
         return ApiResponse.success(platformService.changeStatus(platformId, req));
     }
 
+    @RequiresToken("WEB")
     @GetMapping("/admin/third-party-platforms/audit-logs")
     public ApiResponse<IPage<PlatformAuditLogDto>> auditLogs(@Valid @ModelAttribute PlatformAuditLogQuery q) {
         return ApiResponse.success(platformService.listAuditLogs(q));

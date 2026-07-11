@@ -2,6 +2,7 @@ package fun.commons.iam4j.identity.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import fun.commons.framework4j.web.ApiResponse;
+import fun.commons.framework4j.accesstoken.annotation.RequiresToken;
 import fun.commons.iam4j.identity.dto.*;
 import fun.commons.iam4j.identity.service.IamAccountService;
 import jakarta.validation.Valid;
@@ -42,36 +43,40 @@ public class IamAccountController {
 
     // ============ 主资源 (ACCT-001~006) ============
 
+    @RequiresToken("WEB")
     @PostMapping
     public ApiResponse<AccountAdminDto> create(@Valid @RequestBody CreateAccountRequest req) {
         return ApiResponse.success(accountService.create(req));
     }
 
+    @RequiresToken("WEB")
     @GetMapping("/{accountId}")
     public ApiResponse<AccountAdminDto> getById(@PathVariable String accountId) {
         return ApiResponse.success(accountService.getById(accountId));
     }
 
+    @RequiresToken("WEB")
     @PatchMapping("/{accountId}")
     public ApiResponse<AccountAdminDto> update(@PathVariable String accountId,
                                               @Valid @RequestBody UpdateAccountRequest req) {
         return ApiResponse.success(accountService.update(accountId, req));
     }
 
+    @RequiresToken("WEB")
     @PostMapping("/{accountId}/upgrade-to-enterprise")
     public ApiResponse<AccountAdminDto> upgrade(@PathVariable String accountId,
-                                                @Valid @RequestBody UpgradeToEnterpriseRequest req,
-                                                @RequestHeader(value = "X-Operator-User-Id", required = false, defaultValue = "0") long operatorUserId) {
-        // TODO: 从 S2S token 读取 operatorUserId，下迭代鉴权接入后替换
-        return ApiResponse.success(accountService.upgradeToEnterprise(accountId, req, operatorUserId));
+                                                @Valid @RequestBody UpgradeToEnterpriseRequest req) {
+        return ApiResponse.success(accountService.upgradeToEnterprise(accountId, req));
     }
 
+    @RequiresToken("WEB")
     @PatchMapping("/{accountId}/status")
     public ApiResponse<AccountAdminDto> changeStatus(@PathVariable String accountId,
                                                      @Valid @RequestBody ChangeAccountStatusRequest req) {
         return ApiResponse.success(accountService.changeStatus(accountId, req));
     }
 
+    @RequiresToken("WEB")
     @GetMapping("/{accountId}/change-logs")
     public ApiResponse<IPage<AccountChangeLogDto>> listChangeLogs(@PathVariable String accountId,
                                                                    @Valid @ModelAttribute AccountChangeLogQuery q) {
@@ -80,17 +85,20 @@ public class IamAccountController {
 
     // ============ 地址子资源 (ACCT-007~010) ============
 
+    @RequiresToken("WEB")
     @GetMapping("/{accountId}/addresses")
     public ApiResponse<List<AccountAddressDto>> listAddresses(@PathVariable String accountId) {
         return ApiResponse.success(accountService.listAddresses(accountId));
     }
 
+    @RequiresToken("WEB")
     @PostMapping("/{accountId}/addresses")
     public ApiResponse<AccountAddressDto> addAddress(@PathVariable String accountId,
                                                       @Valid @RequestBody CreateAddressRequest req) {
         return ApiResponse.success(accountService.addAddress(accountId, req));
     }
 
+    @RequiresToken("WEB")
     @PatchMapping("/{accountId}/addresses/{addressId}")
     public ApiResponse<AccountAddressDto> updateAddress(@PathVariable String accountId,
                                                          @PathVariable String addressId,
@@ -98,6 +106,7 @@ public class IamAccountController {
         return ApiResponse.success(accountService.updateAddress(accountId, addressId, req));
     }
 
+    @RequiresToken("WEB")
     @DeleteMapping("/{accountId}/addresses/{addressId}")
     public ApiResponse<Void> deleteAddress(@PathVariable String accountId,
                                             @PathVariable String addressId) {
@@ -107,11 +116,13 @@ public class IamAccountController {
 
     // ============ 标签子资源 (ACCT-011~012) ============
 
+    @RequiresToken("WEB")
     @GetMapping("/{accountId}/tags")
     public ApiResponse<List<AccountTagDto>> listTags(@PathVariable String accountId) {
         return ApiResponse.success(accountService.listTags(accountId));
     }
 
+    @RequiresToken("WEB")
     @PutMapping("/{accountId}/tags")
     public ApiResponse<List<Integer>> setTags(@PathVariable String accountId,
                                               @Valid @RequestBody SetAccountTagsRequest req) {

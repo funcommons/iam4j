@@ -19,8 +19,8 @@ public class LocalIamAccountClient implements IamAccountClient {
     @Override public AccountAdminDto create(CreateAccountRequest req) { return accountService.create(req); }
     @Override public AccountAdminDto getById(String accountId) { return accountService.getById(accountId); }
     @Override public AccountAdminDto update(String accountId, UpdateAccountRequest req) { return accountService.update(accountId, req); }
-    @Override public AccountAdminDto upgradeToEnterprise(String accountId, UpgradeToEnterpriseRequest req, long operatorUserId) {
-        return accountService.upgradeToEnterprise(accountId, req, operatorUserId);
+    @Override public AccountAdminDto upgradeToEnterprise(String accountId, UpgradeToEnterpriseRequest req) {
+        return accountService.upgradeToEnterprise(accountId, req);
     }
     @Override public AccountAdminDto changeStatus(String accountId, ChangeAccountStatusRequest req) { return accountService.changeStatus(accountId, req); }
     @Override public IPage<AccountChangeLogDto> listChangeLogs(String accountId, AccountChangeLogQuery q) { return accountService.listChangeLogs(accountId, q); }

@@ -18,7 +18,7 @@ public interface IamRealNameClient {
 
     IPage<AccountRealNameLogDto> listEnterpriseRealNameLogs(String accountId, Integer version, int page, int size);
 
-    AccountRealNameChangeDto applyChange(String accountId, ApplyChangeRequest req, long operatorUserId);
+    AccountRealNameChangeDto applyChange(String accountId, ApplyChangeRequest req);
 
     IPage<AccountRealNameChangeDto> listChanges(String accountId, ChangeLogQuery q);
 

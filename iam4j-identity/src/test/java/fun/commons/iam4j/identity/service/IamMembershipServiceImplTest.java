@@ -125,7 +125,7 @@ class IamMembershipServiceImplTest {
         when(membershipMapper.insert(any())).thenReturn(1);
         when(auditLogMapper.insert(any())).thenReturn(1);
 
-        InvitationDto out = service.invite(1L, new InviteMemberRequest(100L, 2L, "hi"), 999L);
+        InvitationDto out = service.invite(1L, new InviteMemberRequest(100L, 2L, "hi"));
         assertThat(out.status()).isEqualTo("PENDING");
         ArgumentCaptor<IamMembershipAuditLogDO> cap = ArgumentCaptor.forClass(IamMembershipAuditLogDO.class);
         verify(auditLogMapper).insert(cap.capture());
@@ -139,7 +139,7 @@ class IamMembershipServiceImplTest {
         when(userMapper.selectById(100L)).thenReturn(new IamUserDO());
         when(roleMapper.selectById(2L)).thenReturn(roleFixture(2L, 1L, "dev", false));
         when(membershipMapper.countActiveByAccountUserRole(1L, 100L, 2L)).thenReturn(1L);
-        assertThatThrownBy(() -> service.invite(1L, new InviteMemberRequest(100L, 2L, null), 0L))
+        assertThatThrownBy(() -> service.invite(1L, new InviteMemberRequest(100L, 2L, null)))
                 .isInstanceOf(IamBizException.class)
                 .hasMessageContaining("已激活");
     }
@@ -157,7 +157,7 @@ class IamMembershipServiceImplTest {
         when(membershipMapper.updateById(any())).thenReturn(1);
         when(auditLogMapper.insert(any())).thenReturn(1);
 
-        MembershipDto out = service.accept(1L, 100L);
+        MembershipDto out = service.accept(1L);
         assertThat(out.status()).isEqualTo("ACTIVE");
 
         ArgumentCaptor<IamMembershipAuditLogDO> cap = ArgumentCaptor.forClass(IamMembershipAuditLogDO.class);
@@ -169,7 +169,7 @@ class IamMembershipServiceImplTest {
     @DisplayName("MEMB-007 接受非 PENDING → 10402")
     void accept_notPending_throws() {
         when(membershipMapper.selectPendingById(99L)).thenReturn(null);
-        assertThatThrownBy(() -> service.accept(99L, 0L))
+        assertThatThrownBy(() -> service.accept(99L))
                 .isInstanceOf(IamBizException.class);
     }
 
@@ -255,8 +255,7 @@ class IamMembershipServiceImplTest {
         BatchMembersResponse out = service.batchImport(1L,
                 new BatchImportMembersRequest(List.of(
                         new BatchImportMembersRequest.Item("13900000001", 2L, null, null),
-                        new BatchImportMembersRequest.Item("13900000002", 2L, null, null))),
-                999L);
+                        new BatchImportMembersRequest.Item("13900000002", 2L, null, null))));
         assertThat(out.failureCount()).isEqualTo(2);
         assertThat(out.successCount()).isEqualTo(0);
     }

@@ -3,6 +3,7 @@ package fun.commons.iam4j.identity.controller;
 import fun.commons.iam4j.identity.dto.*;
 import fun.commons.iam4j.identity.service.IamUserService;
 import fun.commons.framework4j.web.ApiResponse;
+import fun.commons.framework4j.accesstoken.annotation.RequiresToken;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +29,7 @@ public class IamUserController {
     // ============================================================
     // USER-001 POST /v1/users — 创建用户
     // ============================================================
+    @RequiresToken("WEB")
     @PostMapping
     public ApiResponse<UserDto> createUser(@Valid @RequestBody CreateUserRequest req) {
         log.debug("createUser: nickname={}", req.nickname());
@@ -37,6 +39,7 @@ public class IamUserController {
     // ============================================================
     // USER-002 GET /v1/users/{userId} — 查询用户
     // ============================================================
+    @RequiresToken("WEB")
     @GetMapping("/{userId}")
     public ApiResponse<UserDto> getUser(@PathVariable String userId) {
         log.debug("getUser: id={}", userId);
@@ -46,6 +49,7 @@ public class IamUserController {
     // ============================================================
     // USER-003 PATCH /v1/users/{userId} — 更新用户基本信息
     // ============================================================
+    @RequiresToken("WEB")
     @PatchMapping("/{userId}")
     public ApiResponse<UserDto> updateUser(@PathVariable String userId,
                                            @Valid @RequestBody UpdateUserRequest req) {
@@ -56,6 +60,7 @@ public class IamUserController {
     // ============================================================
     // USER-004 POST /v1/users/{userId}/phones — 绑定手机
     // ============================================================
+    @RequiresToken("WEB")
     @PostMapping("/{userId}/phones")
     public ApiResponse<UserPhoneDto> bindPhone(@PathVariable String userId,
                                                @Valid @RequestBody BindPhoneRequest req) {
@@ -66,6 +71,7 @@ public class IamUserController {
     // ============================================================
     // USER-005 DELETE /v1/users/{userId}/phones/{phoneId} — 解绑手机
     // ============================================================
+    @RequiresToken("WEB")
     @DeleteMapping("/{userId}/phones/{phoneId}")
     public ApiResponse<Void> unbindPhone(@PathVariable String userId,
                                          @PathVariable String phoneId) {
@@ -77,6 +83,7 @@ public class IamUserController {
     // ============================================================
     // USER-006 POST /v1/users/{userId}/emails — 绑定邮箱
     // ============================================================
+    @RequiresToken("WEB")
     @PostMapping("/{userId}/emails")
     public ApiResponse<UserEmailDto> bindEmail(@PathVariable String userId,
                                                @Valid @RequestBody BindEmailRequest req) {
@@ -87,6 +94,7 @@ public class IamUserController {
     // ============================================================
     // USER-007 DELETE /v1/users/{userId}/emails/{emailId} — 解绑邮箱
     // ============================================================
+    @RequiresToken("WEB")
     @DeleteMapping("/{userId}/emails/{emailId}")
     public ApiResponse<Void> unbindEmail(@PathVariable String userId,
                                          @PathVariable String emailId) {
@@ -98,6 +106,7 @@ public class IamUserController {
     // ============================================================
     // USER-008 GET /v1/users/{userId}/third-party-binds — 查询三方绑定
     // ============================================================
+    @RequiresToken("WEB")
     @GetMapping("/{userId}/third-party-binds")
     public ApiResponse<List<UserThirdPartyBindDto>> listThirdPartyBinds(@PathVariable String userId) {
         log.debug("listThirdPartyBinds: userId={}", userId);
@@ -107,6 +116,7 @@ public class IamUserController {
     // ============================================================
     // USER-009 POST /v1/users/{userId}/third-party-binds — 绑定三方平台
     // ============================================================
+    @RequiresToken("WEB")
     @PostMapping("/{userId}/third-party-binds")
     public ApiResponse<UserThirdPartyBindDto> bindThirdParty(@PathVariable String userId,
                                                              @Valid @RequestBody BindThirdPartyRequest req) {
@@ -117,6 +127,7 @@ public class IamUserController {
     // ============================================================
     // USER-010 DELETE /v1/users/{userId}/third-party-binds/{bindId} — 解绑三方
     // ============================================================
+    @RequiresToken("WEB")
     @DeleteMapping("/{userId}/third-party-binds/{bindId}")
     public ApiResponse<Void> unbindThirdParty(@PathVariable String userId,
                                                @PathVariable String bindId) {
@@ -128,6 +139,7 @@ public class IamUserController {
     // ============================================================
     // USER-011 GET /v1/users/{userId}/tags — 查询标签
     // ============================================================
+    @RequiresToken("WEB")
     @GetMapping("/{userId}/tags")
     public ApiResponse<List<UserTagDto>> listTags(@PathVariable String userId) {
         log.debug("listTags: userId={}", userId);
@@ -137,6 +149,7 @@ public class IamUserController {
     // ============================================================
     // USER-012 PUT /v1/users/{userId}/tags — 设置标签（全量替换）
     // ============================================================
+    @RequiresToken("WEB")
     @PutMapping("/{userId}/tags")
     public ApiResponse<Void> setTags(@PathVariable String userId,
                                      @Valid @RequestBody SetUserTagsRequest req) {
@@ -148,6 +161,7 @@ public class IamUserController {
     // ============================================================
     // USER-013 DELETE /v1/users/{userId}/tags/{tagName} — 删除标签
     // ============================================================
+    @RequiresToken("WEB")
     @DeleteMapping("/{userId}/tags/{tagName}")
     public ApiResponse<Void> deleteTag(@PathVariable String userId,
                                        @PathVariable String tagName) {
@@ -159,6 +173,7 @@ public class IamUserController {
     // ============================================================
     // USER-014 GET /v1/users/{userId}/accounts — 查询可用账户列表
     // ============================================================
+    @RequiresToken("WEB")
     @GetMapping("/{userId}/accounts")
     public ApiResponse<List<UserAccountDto>> listAccounts(@PathVariable String userId) {
         log.debug("listAccounts: userId={}", userId);
@@ -168,6 +183,7 @@ public class IamUserController {
     // ============================================================
     // USER-015 GET /v1/users/{userId}/default-account — 查询默认账户
     // ============================================================
+    @RequiresToken("WEB")
     @GetMapping("/{userId}/default-account")
     public ApiResponse<UserDefaultAccountDto> getDefaultAccount(@PathVariable String userId) {
         log.debug("getDefaultAccount: userId={}", userId);
@@ -177,6 +193,7 @@ public class IamUserController {
     // ============================================================
     // USER-016 PUT /v1/users/{userId}/default-account — 设置默认账户
     // ============================================================
+    @RequiresToken("WEB")
     @PutMapping("/{userId}/default-account")
     public ApiResponse<UserDefaultAccountDto> setDefaultAccount(@PathVariable String userId,
                                                                 @Valid @RequestBody SetDefaultAccountRequest req) {
@@ -187,6 +204,7 @@ public class IamUserController {
     // ============================================================
     // USER-017 PATCH /v1/users/{userId}/status — 冻结/解冻/注销
     // ============================================================
+    @RequiresToken("WEB")
     @PatchMapping("/{userId}/status")
     public ApiResponse<Void> changeStatus(@PathVariable String userId,
                                          @Valid @RequestBody ChangeUserStatusRequest req) {
@@ -198,6 +216,7 @@ public class IamUserController {
     // ============================================================
     // USER-018 POST /v1/users/merge — 用户合并
     // ============================================================
+    @RequiresToken("WEB")
     @PostMapping("/merge")
     public ApiResponse<MergeUsersResponse> mergeUsers(@Valid @RequestBody MergeUsersRequest req) {
         log.warn("mergeUsers: source={} target={} strategy={}", req.sourceUserId(), req.targetUserId(), req.conflictStrategy());
@@ -207,6 +226,7 @@ public class IamUserController {
     // ============================================================
     // USER-019 GET /v1/users/{userId}/real-name/status — 实名状态
     // ============================================================
+    @RequiresToken("WEB")
     @GetMapping("/{userId}/real-name/status")
     public ApiResponse<RealNameStatusDto> getRealNameStatus(@PathVariable String userId) {
         log.debug("getRealNameStatus: userId={}", userId);

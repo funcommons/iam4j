@@ -1,6 +1,7 @@
 package fun.commons.iam4j.identity.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import fun.commons.framework4j.accesstoken.annotation.RequiresToken;
 import fun.commons.framework4j.web.ApiResponse;
 import fun.commons.iam4j.identity.dto.*;
 import fun.commons.iam4j.identity.service.IamMembershipService;
@@ -33,17 +34,20 @@ public class IamMembershipController {
 
     // ============ 角色 (MEMB-001~004) ============
 
+    @RequiresToken("WEB")
     @GetMapping("/v1/accounts/{accountId}/roles")
     public ApiResponse<List<RoleDto>> listRoles(@PathVariable Long accountId) {
         return ApiResponse.success(service.listRoles(accountId));
     }
 
+    @RequiresToken("WEB")
     @PostMapping("/v1/accounts/{accountId}/roles")
     public ApiResponse<RoleDto> createRole(@PathVariable Long accountId,
                                            @Valid @RequestBody CreateRoleRequest req) {
         return ApiResponse.success(service.createRole(accountId, req));
     }
 
+    @RequiresToken("WEB")
     @PatchMapping("/v1/accounts/{accountId}/roles/{roleId}")
     public ApiResponse<RoleDto> updateRole(@PathVariable Long accountId,
                                            @PathVariable Long roleId,
@@ -51,6 +55,7 @@ public class IamMembershipController {
         return ApiResponse.success(service.updateRole(accountId, roleId, req));
     }
 
+    @RequiresToken("WEB")
     @DeleteMapping("/v1/accounts/{accountId}/roles/{roleId}")
     public ApiResponse<Void> deleteRole(@PathVariable Long accountId, @PathVariable Long roleId) {
         service.deleteRole(accountId, roleId);
@@ -59,35 +64,37 @@ public class IamMembershipController {
 
     // ============ 邀请 (MEMB-005~008) ============
 
+    @RequiresToken("WEB")
     @PostMapping("/v1/accounts/{accountId}/invitations")
     public ApiResponse<InvitationDto> invite(@PathVariable Long accountId,
-                                             @Valid @RequestBody InviteMemberRequest req,
-                                             @RequestHeader(value = "X-Operator-User-Id", required = false, defaultValue = "0") long operatorUserId) {
-        return ApiResponse.success(service.invite(accountId, req, operatorUserId));
+                                             @Valid @RequestBody InviteMemberRequest req) {
+        return ApiResponse.success(service.invite(accountId, req));
     }
 
+    @RequiresToken("WEB")
     @GetMapping("/v1/accounts/{accountId}/invitations")
     public ApiResponse<List<InvitationDto>> listInvitations(@PathVariable Long accountId) {
         return ApiResponse.success(service.listPendingInvitations(accountId));
     }
 
+    @RequiresToken("WEB")
     @PostMapping("/v1/invitations/{invitationId}/accept")
-    public ApiResponse<MembershipDto> accept(@PathVariable Long invitationId,
-                                             @RequestHeader(value = "X-Operator-User-Id", required = false, defaultValue = "0") long operatorUserId) {
-        return ApiResponse.success(service.accept(invitationId, operatorUserId));
+    public ApiResponse<MembershipDto> accept(@PathVariable Long invitationId) {
+        return ApiResponse.success(service.accept(invitationId));
     }
 
+    @RequiresToken("WEB")
     @PostMapping("/v1/invitations/{invitationId}/reject")
     public ApiResponse<MembershipDto> reject(@PathVariable Long invitationId,
-                                             @RequestHeader(value = "X-Operator-User-Id", required = false, defaultValue = "0") long operatorUserId,
                                              @RequestBody(required = false) RejectBody body) {
-        return ApiResponse.success(service.reject(invitationId, operatorUserId, body == null ? null : body.reason()));
+        return ApiResponse.success(service.reject(invitationId, body == null ? null : body.reason()));
     }
 
     public record RejectBody(String reason) {}
 
     // ============ 成员 (MEMB-009~014) ============
 
+    @RequiresToken("WEB")
     @GetMapping("/v1/accounts/{accountId}/members")
     public ApiResponse<IPage<MembershipDto>> pageMembers(@PathVariable Long accountId,
                                                         @RequestParam(required = false) String status,
@@ -97,12 +104,14 @@ public class IamMembershipController {
         return ApiResponse.success(service.pageMembers(accountId, status, roleId, page, size));
     }
 
+    @RequiresToken("WEB")
     @GetMapping("/v1/accounts/{accountId}/members/{userId}")
     public ApiResponse<MembershipDto> getMember(@PathVariable Long accountId,
                                                  @PathVariable Long userId) {
         return ApiResponse.success(service.getMember(accountId, userId));
     }
 
+    @RequiresToken("WEB")
     @PatchMapping("/v1/accounts/{accountId}/members/{userId}/role")
     public ApiResponse<MembershipDto> changeMemberRole(@PathVariable Long accountId,
                                                        @PathVariable Long userId,
@@ -110,6 +119,7 @@ public class IamMembershipController {
         return ApiResponse.success(service.changeMemberRole(accountId, userId, req.roleId()));
     }
 
+    @RequiresToken("WEB")
     @PatchMapping("/v1/accounts/{accountId}/members/{userId}/status")
     public ApiResponse<MembershipDto> changeMemberStatus(@PathVariable Long accountId,
                                                          @PathVariable Long userId,
@@ -117,6 +127,7 @@ public class IamMembershipController {
         return ApiResponse.success(service.changeMemberStatus(accountId, userId, req.status(), req.reason()));
     }
 
+    @RequiresToken("WEB")
     @DeleteMapping("/v1/accounts/{accountId}/members/{userId}")
     public ApiResponse<Void> removeMember(@PathVariable Long accountId,
                                           @PathVariable Long userId,
@@ -125,6 +136,7 @@ public class IamMembershipController {
         return ApiResponse.success();
     }
 
+    @RequiresToken("WEB")
     @PostMapping("/v1/accounts/{accountId}/members/{userId}/leave")
     public ApiResponse<MembershipDto> leaveAccount(@PathVariable Long accountId,
                                                    @PathVariable Long userId) {
@@ -133,6 +145,7 @@ public class IamMembershipController {
 
     // ============ 审计 + 标签 (MEMB-015~017) ============
 
+    @RequiresToken("WEB")
     @GetMapping("/v1/accounts/{accountId}/members/{userId}/audit")
     public ApiResponse<IPage<MembershipAuditLogDto>> listAuditLogs(@PathVariable Long accountId,
                                                                     @PathVariable Long userId,
@@ -141,11 +154,13 @@ public class IamMembershipController {
         return ApiResponse.success(service.listAuditLogs(accountId, userId, page, size));
     }
 
+    @RequiresToken("WEB")
     @GetMapping("/v1/memberships/{membershipId}/tags")
     public ApiResponse<List<MembershipTagDto>> getMembershipTags(@PathVariable Long membershipId) {
         return ApiResponse.success(service.getMembershipTags(membershipId));
     }
 
+    @RequiresToken("WEB")
     @PutMapping("/v1/memberships/{membershipId}/tags")
     public ApiResponse<List<Integer>> setMembershipTags(@PathVariable Long membershipId,
                                                         @Valid @RequestBody SetMembershipTagsRequest req) {
@@ -154,27 +169,28 @@ public class IamMembershipController {
 
     // ============ 批量 (MEMB-018~021) ============
 
+    @RequiresToken("WEB")
     @PostMapping("/v1/accounts/{accountId}/members/batch-import")
     public ApiResponse<BatchMembersResponse> batchImport(@PathVariable Long accountId,
-                                                          @Valid @RequestBody BatchImportMembersRequest req,
-                                                          @RequestHeader(value = "X-Operator-User-Id", required = false, defaultValue = "0") long operatorUserId) {
-        return ApiResponse.success(service.batchImport(accountId, req, operatorUserId));
+                                                          @Valid @RequestBody BatchImportMembersRequest req) {
+        return ApiResponse.success(service.batchImport(accountId, req));
     }
 
+    @RequiresToken("WEB")
     @PostMapping("/v1/accounts/{accountId}/members/batch-remove")
     public ApiResponse<BatchMembersResponse> batchRemove(@PathVariable Long accountId,
-                                                          @Valid @RequestBody BatchRemoveMembersRequest req,
-                                                          @RequestHeader(value = "X-Operator-User-Id", required = false, defaultValue = "0") long operatorUserId) {
-        return ApiResponse.success(service.batchRemove(accountId, req, operatorUserId));
+                                                          @Valid @RequestBody BatchRemoveMembersRequest req) {
+        return ApiResponse.success(service.batchRemove(accountId, req));
     }
 
+    @RequiresToken("WEB")
     @PatchMapping("/v1/accounts/{accountId}/members/batch-role")
     public ApiResponse<BatchMembersResponse> batchChangeRole(@PathVariable Long accountId,
-                                                              @Valid @RequestBody BatchChangeRoleRequest req,
-                                                              @RequestHeader(value = "X-Operator-User-Id", required = false, defaultValue = "0") long operatorUserId) {
-        return ApiResponse.success(service.batchChangeRole(accountId, req, operatorUserId));
+                                                              @Valid @RequestBody BatchChangeRoleRequest req) {
+        return ApiResponse.success(service.batchChangeRole(accountId, req));
     }
 
+    @RequiresToken("WEB")
     @GetMapping("/v1/accounts/{accountId}/members/batch-export")
     public ApiResponse<List<MembershipDto>> batchExport(@PathVariable Long accountId,
                                                           @RequestParam(required = false) String status,

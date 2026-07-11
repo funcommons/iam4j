@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import fun.commons.iam4j.identity.context.OperatorContext;
 import fun.commons.iam4j.identity.dto.*;
 import fun.commons.iam4j.identity.dto.ErrorCode;
 import fun.commons.iam4j.identity.entity.*;
@@ -111,7 +112,7 @@ public class IamMembershipServiceImpl implements IamMembershipService {
     // ============================================================
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public InvitationDto invite(Long accountId, InviteMemberRequest req, long operatorUserId) {
+    public InvitationDto invite(Long accountId, InviteMemberRequest req) {
         if (accountMapper.selectActiveById(accountId) == null) {
             throw new IamBizException(ErrorCode.NOT_FOUND, "账户");
         }
@@ -131,11 +132,11 @@ public class IamMembershipServiceImpl implements IamMembershipService {
         row.setUserId(req.userId());
         row.setRoleId(req.roleId());
         row.setStatus("PENDING");
-        row.setInvitedBy(operatorUserId);
+        row.setInvitedBy(OperatorContext.currentUserId());
         row.setRemark(req.remark() == null ? "" : req.remark());
         membershipMapper.insert(row);
 
-        writeAudit(row, "INVITE", null, snapshotMembership(row), operatorUserId, "邀请成员");
+        writeAudit(row, "INVITE", null, snapshotMembership(row), OperatorContext.currentUserId(), "邀请成员");
         return toInvitationDto(row, req.userId(), role.getName());
     }
 
@@ -147,7 +148,7 @@ public class IamMembershipServiceImpl implements IamMembershipService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public MembershipDto accept(Long invitationId, long operatorUserId) {
+    public MembershipDto accept(Long invitationId) {
         IamMembershipDO row = membershipMapper.selectPendingById(invitationId);
         if (row == null) {
             throw new IamBizException(ErrorCode.STATE_CONFLICT, "邀请状态非 PENDING");
@@ -157,13 +158,13 @@ public class IamMembershipServiceImpl implements IamMembershipService {
         row.setJoinedAt(OffsetDateTime.now());
         row.setUpdatedAt(row.getJoinedAt());
         membershipMapper.updateById(row);
-        writeAudit(row, "ACCEPT", snapshotMembership(before), snapshotMembership(row), operatorUserId, "接受邀请");
+        writeAudit(row, "ACCEPT", snapshotMembership(before), snapshotMembership(row), OperatorContext.currentUserId(), "接受邀请");
         return toMembershipDto(row);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public MembershipDto reject(Long invitationId, long operatorUserId, String reason) {
+    public MembershipDto reject(Long invitationId, String reason) {
         IamMembershipDO row = membershipMapper.selectPendingById(invitationId);
         if (row == null) {
             throw new IamBizException(ErrorCode.STATE_CONFLICT, "邀请状态非 PENDING");
@@ -173,7 +174,7 @@ public class IamMembershipServiceImpl implements IamMembershipService {
         row.setLeftAt(OffsetDateTime.now());
         row.setUpdatedAt(row.getLeftAt());
         membershipMapper.updateById(row);
-        writeAudit(row, "REJECT", snapshotMembership(before), snapshotMembership(row), operatorUserId, reason);
+        writeAudit(row, "REJECT", snapshotMembership(before), snapshotMembership(row), OperatorContext.currentUserId(), reason);
         return toMembershipDto(row);
     }
 
@@ -328,7 +329,7 @@ public class IamMembershipServiceImpl implements IamMembershipService {
     // ============================================================
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public BatchMembersResponse batchImport(Long accountId, BatchImportMembersRequest req, long operatorUserId) {
+    public BatchMembersResponse batchImport(Long accountId, BatchImportMembersRequest req) {
         if (accountMapper.selectActiveById(accountId) == null) {
             throw new IamBizException(ErrorCode.NOT_FOUND, "账户");
         }
@@ -367,10 +368,10 @@ public class IamMembershipServiceImpl implements IamMembershipService {
                 m.setUserId(userId);
                 m.setRoleId(roleId);
                 m.setStatus("PENDING");
-                m.setInvitedBy(operatorUserId);
+                m.setInvitedBy(OperatorContext.currentUserId());
                 m.setRemark(item.remark() == null ? "" : item.remark());
                 membershipMapper.insert(m);
-                writeAudit(m, "INVITE", null, snapshotMembership(m), operatorUserId, "BATCH_IMPORT");
+                writeAudit(m, "INVITE", null, snapshotMembership(m), OperatorContext.currentUserId(), "BATCH_IMPORT");
                 successes.add(new BatchMembersResponse.Success(item.phone(),
                         String.valueOf(userId), String.valueOf(m.getId()), "PENDING"));
             } catch (Exception e) {
@@ -382,7 +383,7 @@ public class IamMembershipServiceImpl implements IamMembershipService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public BatchMembersResponse batchRemove(Long accountId, BatchRemoveMembersRequest req, long operatorUserId) {
+    public BatchMembersResponse batchRemove(Long accountId, BatchRemoveMembersRequest req) {
         List<BatchMembersResponse.Success> successes = new ArrayList<>();
         List<BatchMembersResponse.Failure> failures = new ArrayList<>();
         for (Long userId : req.userIds()) {
@@ -396,7 +397,7 @@ public class IamMembershipServiceImpl implements IamMembershipService {
                 row.setStatus("REMOVED");
                 row.setLeftAt(OffsetDateTime.now());
                 membershipMapper.updateById(row);
-                writeAudit(row, "REMOVE", snapshotMembership(before), snapshotMembership(row), operatorUserId, "BATCH_REMOVE");
+                writeAudit(row, "REMOVE", snapshotMembership(before), snapshotMembership(row), OperatorContext.currentUserId(), "BATCH_REMOVE");
                 successes.add(new BatchMembersResponse.Success(String.valueOf(userId), String.valueOf(userId),
                         String.valueOf(row.getId()), "REMOVED"));
             } catch (Exception e) {
@@ -408,7 +409,7 @@ public class IamMembershipServiceImpl implements IamMembershipService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public BatchMembersResponse batchChangeRole(Long accountId, BatchChangeRoleRequest req, long operatorUserId) {
+    public BatchMembersResponse batchChangeRole(Long accountId, BatchChangeRoleRequest req) {
         List<BatchMembersResponse.Success> successes = new ArrayList<>();
         List<BatchMembersResponse.Failure> failures = new ArrayList<>();
         IamAccountRoleDO newRole = roleMapper.selectById(req.roleId());
@@ -425,7 +426,7 @@ public class IamMembershipServiceImpl implements IamMembershipService {
                 IamMembershipDO before = cloneSnapshot(row);
                 row.setRoleId(req.roleId());
                 membershipMapper.updateById(row);
-                writeAudit(row, "ROLE_CHANGE", snapshotMembership(before), snapshotMembership(row), operatorUserId, "BATCH_ROLE_CHANGE");
+                writeAudit(row, "ROLE_CHANGE", snapshotMembership(before), snapshotMembership(row), OperatorContext.currentUserId(), "BATCH_ROLE_CHANGE");
                 successes.add(new BatchMembersResponse.Success(String.valueOf(userId), String.valueOf(userId),
                         String.valueOf(row.getId()), "ACTIVE"));
             } catch (Exception e) {
