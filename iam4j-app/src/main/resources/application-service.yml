@@ -55,14 +55,13 @@ knife4j:
     language: zh_cn
 
 # ====================================================================
-# framework4j-rate-limit — 71 API 限流白名单（脚手架阶段关闭）
+# framework4j-rate-limit — service 模式启用（脚手架测试 / 生产）
+# 集成测试触发 batch endpoints 5/m limit 时会得到 10500
 # ====================================================================
-# framework4j:
-#   rate-limit:
-#     enabled: true
-#     whitelist-paths:
-#       - /v1/health
-#       - /actuator/**
-#     whitelist-ips:
-#       - 127.0.0.1
-#       - 10.0.0.0/8
+framework4j:
+  rate-limit:
+    enabled: true
+    whitelist-paths:
+      - /v1/health
+      - /actuator/**
+    whitelist-ips: []    # 不白名单本地 IP，让限流测试可以验证
