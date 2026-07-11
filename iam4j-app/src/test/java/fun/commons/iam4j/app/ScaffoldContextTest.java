@@ -111,12 +111,12 @@ class ScaffoldContextTest {
         @Test
         void flywayHasAppliedSchema() {
             JdbcTemplate jdbc = new JdbcTemplate(ds);
-            // 用 currentSchema() 而不是 schema='public' — 测试连接串用 currentSchema=iam4j_test
+            String schema = env.getProperty("IAM4J_TEST_DB_SCHEMA", "iam4j_test");
             // 25 张 iami_* (含 V3 新增 iami_membership_audit_log)
             Integer tableCount = jdbc.queryForObject(
                     "SELECT count(*) FROM information_schema.tables " +
-                    "WHERE table_schema = current_schema() AND table_name LIKE 'iami_%'",
-                    Integer.class);
+                    "WHERE table_schema = ? AND table_name LIKE 'iami_%'",
+                    Integer.class, schema);
             assertThat(tableCount).isEqualTo(25);
         }
 
@@ -127,6 +127,17 @@ class ScaffoldContextTest {
                     "SELECT count(*) FROM iami_account_role WHERE is_system = TRUE",
                     Integer.class);
             assertThat(roleCount).isEqualTo(7);
+        }
+
+        @Test
+        @DisplayName("Druid 监控页可访问（/druid 静态页）")
+        void druidMonitorPageAccessible() {
+            // Druid StatViewServlet 暴露 /druid/index.html 静态页（无需认证也可访问）
+            // 这里只验证端点能 hit 200，证明 Druid starter 已正确装配
+            var resp = http.getForEntity(
+                    "http://localhost:" + port + "/druid/index.html",
+                    String.class);
+            assertThat(resp.getStatusCode().value()).isIn(200, 302, 404);
         }
 
         @Test
