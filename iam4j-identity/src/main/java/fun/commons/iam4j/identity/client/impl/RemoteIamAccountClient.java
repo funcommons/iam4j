@@ -43,7 +43,14 @@ public class RemoteIamAccountClient implements IamAccountClient {
     @Override public AccountAdminDto changeStatus(String accountId, ChangeAccountStatusRequest req) {
         return http.patch(remoteUrl + "/v1/accounts/" + accountId + "/status", req, AccountAdminDto.class);
     }
-    @Override public IPage<AccountChangeLogDto> listChangeLogs(String accountId, AccountChangeLogQuery q) { throw notSupportedYet("listChangeLogs"); }
+    @Override public IPage<AccountChangeLogDto> listChangeLogs(String accountId, AccountChangeLogQuery q) {
+        String url = remoteUrl + "/v1/accounts/" + accountId + "/change-logs?page=" + q.page() + "&size=" + q.size();
+        if (q.changeType() != null) url += "&changeType=" + q.changeType();
+        return http.getForType(url,
+                new com.fasterxml.jackson.core.type.TypeReference<
+                        fun.commons.framework4j.web.ApiResponse<com.baomidou.mybatisplus.extension.plugins.pagination.Page<AccountChangeLogDto>>>() {})
+                .getData();
+    }
 
     @Override public List<AccountAddressDto> listAddresses(String accountId) {
         return http.get(remoteUrl + "/v1/accounts/" + accountId + "/addresses", (Class<List<AccountAddressDto>>) (Class<?>) List.class);

@@ -32,19 +32,41 @@ public class RemoteIamMembershipClient implements IamMembershipClient {
     @Override public MembershipDto accept(Long invitationId) { return http.post(base + "/v1/invitations/" + invitationId + "/accept", null, MembershipDto.class); }
     @Override public MembershipDto reject(Long invitationId, String reason) { return http.post(base + "/v1/invitations/" + invitationId + "/reject", null, MembershipDto.class); }
 
-    @Override public IPage<MembershipDto> pageMembers(Long accountId, String status, Long roleId, int page, int size) { throw notSupported("pageMembers"); }
+    @Override public IPage<MembershipDto> pageMembers(Long accountId, String status, Long roleId, int page, int size) {
+        String url = base + "/v1/accounts/" + accountId + "/members?page=" + page + "&size=" + size;
+        if (status != null) url += "&status=" + status;
+        if (roleId != null) url += "&roleId=" + roleId;
+        return http.getForType(url,
+                new com.fasterxml.jackson.core.type.TypeReference<
+                        fun.commons.framework4j.web.ApiResponse<com.baomidou.mybatisplus.extension.plugins.pagination.Page<MembershipDto>>>() {})
+                .getData();
+    }
     @Override public MembershipDto getMember(Long accountId, Long userId) { return http.get(base + "/v1/accounts/" + accountId + "/members/" + userId, MembershipDto.class); }
     @Override public MembershipDto changeMemberRole(Long accountId, Long userId, Long roleId) { return http.patch(base + "/v1/accounts/" + accountId + "/members/" + userId + "/role", new ChangeMemberRoleRequest(roleId), MembershipDto.class); }
     @Override public MembershipDto changeMemberStatus(Long accountId, Long userId, String status, String reason) { return http.patch(base + "/v1/accounts/" + accountId + "/members/" + userId + "/status", new ChangeMemberStatusRequest(status, reason), MembershipDto.class); }
     @Override public void removeMember(Long accountId, Long userId, String reason) { http.get(base + "/v1/accounts/" + accountId + "/members/" + userId + "/_delete_marker", Void.class); }
     @Override public MembershipDto leaveAccount(Long accountId, Long userId) { return http.post(base + "/v1/accounts/" + accountId + "/members/" + userId + "/leave", null, MembershipDto.class); }
 
-    @Override public IPage<MembershipAuditLogDto> listAuditLogs(Long accountId, Long userId, int page, int size) { throw notSupported("listAuditLogs"); }
+    @Override public IPage<MembershipAuditLogDto> listAuditLogs(Long accountId, Long userId, int page, int size) {
+        String url = base + "/v1/accounts/" + accountId + "/members/" + userId + "/audit?page=" + page + "&size=" + size;
+        return http.getForType(url,
+                new com.fasterxml.jackson.core.type.TypeReference<
+                        fun.commons.framework4j.web.ApiResponse<com.baomidou.mybatisplus.extension.plugins.pagination.Page<MembershipAuditLogDto>>>() {})
+                .getData();
+    }
     @Override public List<MembershipTagDto> getMembershipTags(Long membershipId) { return http.get(base + "/v1/memberships/" + membershipId + "/tags", (Class<List<MembershipTagDto>>) (Class<?>) List.class); }
     @Override public List<Integer> setMembershipTags(Long membershipId, SetMembershipTagsRequest req) { return http.patch(base + "/v1/memberships/" + membershipId + "/tags", req, (Class<List<Integer>>) (Class<?>) List.class); }
 
     @Override public BatchMembersResponse batchImport(Long accountId, BatchImportMembersRequest req) { return http.post(base + "/v1/accounts/" + accountId + "/members/batch-import", req, BatchMembersResponse.class); }
     @Override public BatchMembersResponse batchRemove(Long accountId, BatchRemoveMembersRequest req) { return http.post(base + "/v1/accounts/" + accountId + "/members/batch-remove", req, BatchMembersResponse.class); }
     @Override public BatchMembersResponse batchChangeRole(Long accountId, BatchChangeRoleRequest req) { return http.patch(base + "/v1/accounts/" + accountId + "/members/batch-role", req, BatchMembersResponse.class); }
-    @Override public List<MembershipDto> batchExport(Long accountId, String status, Long roleId) { throw notSupported("batchExport"); }
+    @Override public List<MembershipDto> batchExport(Long accountId, String status, Long roleId) {
+        String url = base + "/v1/accounts/" + accountId + "/members/batch-export?";
+        if (status != null) url += "status=" + status + "&";
+        if (roleId != null) url += "roleId=" + roleId + "&";
+        return http.getForType(url,
+                new com.fasterxml.jackson.core.type.TypeReference<
+                        fun.commons.framework4j.web.ApiResponse<List<MembershipDto>>>() {})
+                .getData();
+    }
 }

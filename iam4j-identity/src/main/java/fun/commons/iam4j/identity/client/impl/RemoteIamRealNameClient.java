@@ -26,7 +26,13 @@ public class RemoteIamRealNameClient implements IamRealNameClient {
     @Override public UserRealNameDetailDto getPersonalRealName(String userId) {
         return http.get(base + "/v1/users/" + userId + "/real-name", UserRealNameDetailDto.class);
     }
-    @Override public IPage<UserRealNameLogDto> listPersonalRealNameLogs(String userId, int page, int size) { throw notSupported("listPersonalRealNameLogs"); }
+    @Override public IPage<UserRealNameLogDto> listPersonalRealNameLogs(String userId, int page, int size) {
+        String url = base + "/v1/users/" + userId + "/real-name/logs?page=" + page + "&size=" + size;
+        return http.getForType(url,
+                new com.fasterxml.jackson.core.type.TypeReference<
+                        fun.commons.framework4j.web.ApiResponse<com.baomidou.mybatisplus.extension.plugins.pagination.Page<UserRealNameLogDto>>>() {})
+                .getData();
+    }
 
     @Override public AccountRealNameDto submitEnterpriseRealName(String accountId, SubmitEnterpriseRealNameRequest req) {
         return http.post(base + "/v1/accounts/" + accountId + "/real-name", req, AccountRealNameDto.class);
@@ -35,12 +41,27 @@ public class RemoteIamRealNameClient implements IamRealNameClient {
         String url = base + "/v1/accounts/" + accountId + "/real-name" + (version == null ? "" : "?version=" + version);
         return http.get(url, AccountRealNameDto.class);
     }
-    @Override public IPage<AccountRealNameLogDto> listEnterpriseRealNameLogs(String accountId, Integer version, int page, int size) { throw notSupported("listEnterpriseRealNameLogs"); }
+    @Override public IPage<AccountRealNameLogDto> listEnterpriseRealNameLogs(String accountId, Integer version, int page, int size) {
+        String url = base + "/v1/accounts/" + accountId + "/real-name/logs?page=" + page + "&size=" + size;
+        if (version != null) url += "&version=" + version;
+        return http.getForType(url,
+                new com.fasterxml.jackson.core.type.TypeReference<
+                        fun.commons.framework4j.web.ApiResponse<com.baomidou.mybatisplus.extension.plugins.pagination.Page<AccountRealNameLogDto>>>() {})
+                .getData();
+    }
 
     @Override public AccountRealNameChangeDto applyChange(String accountId, ApplyChangeRequest req) {
         return http.post(base + "/v1/accounts/" + accountId + "/real-name/changes", req, AccountRealNameChangeDto.class);
     }
-    @Override public IPage<AccountRealNameChangeDto> listChanges(String accountId, ChangeLogQuery q) { throw notSupported("listChanges"); }
+    @Override public IPage<AccountRealNameChangeDto> listChanges(String accountId, ChangeLogQuery q) {
+        String url = base + "/v1/accounts/" + accountId + "/real-name/changes?page=" + q.page() + "&size=" + q.size();
+        if (q.changeType() != null) url += "&changeType=" + q.changeType();
+        if (q.approvalStatus() != null) url += "&approvalStatus=" + q.approvalStatus();
+        return http.getForType(url,
+                new com.fasterxml.jackson.core.type.TypeReference<
+                        fun.commons.framework4j.web.ApiResponse<com.baomidou.mybatisplus.extension.plugins.pagination.Page<AccountRealNameChangeDto>>>() {})
+                .getData();
+    }
     @Override public AccountRealNameChangeDto getChange(String accountId, String changeId) {
         return http.get(base + "/v1/accounts/" + accountId + "/real-name/changes/" + changeId, AccountRealNameChangeDto.class);
     }
