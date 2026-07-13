@@ -324,4 +324,47 @@ class IamAccountServiceImplTest {
         AccountAdminDto out = service.create(new CreateAccountRequest("X", "ENTERPRISE", null));
         assertThat(out.type()).isEqualTo("ENTERPRISE");
     }
+
+    // ============================================================
+    // ACCT-006 listChangeLogs
+    // ============================================================
+    @Test
+    @DisplayName("ACCT-006 listChangeLogs 分页返回")
+    void listChangeLogs_happy() {
+        when(accountMapper.selectActiveById(1L)).thenReturn(accountFixture(1L, "ENTERPRISE", "ACTIVE"));
+        IamAccountChangeLogDO log = new IamAccountChangeLogDO();
+        log.setAccountId(1L); log.setChangeType("NAME_CHANGE");
+        log.setBeforeValue("{}"); log.setAfterValue("{\"name\":\"New\"}");
+        when(changeLogMapper.selectPageByAccountId(any(), eq(1L), any()))
+                .thenReturn(new com.baomidou.mybatisplus.extension.plugins.pagination.Page<IamAccountChangeLogDO>(1, 20).setRecords(List.of(log)));
+        com.baomidou.mybatisplus.core.metadata.IPage<AccountChangeLogDto> out =
+                service.listChangeLogs("1", new AccountChangeLogQuery(null, 1, 20));
+        assertThat(out.getRecords()).hasSize(1);
+    }
+
+    // ============================================================
+    // ACCT-007 listAddresses
+    // ============================================================
+    @Test
+    @DisplayName("ACCT-007 listAddresses 返回地址列表")
+    void listAddresses_happy() {
+        when(accountMapper.selectActiveById(1L)).thenReturn(accountFixture(1L, "ENTERPRISE", "ACTIVE"));
+        IamAccountAddressDO addr = new IamAccountAddressDO();
+        addr.setId(1L); addr.setAccountId(1L); addr.setRecipient("alice");
+        when(addressMapper.listActiveByAccountId(1L)).thenReturn(List.of(addr));
+        List<AccountAddressDto> out = service.listAddresses("1");
+        assertThat(out).hasSize(1);
+    }
+
+    // ============================================================
+    // ACCT-010 deleteAddress
+    // ============================================================
+    @Test
+    @DisplayName("ACCT-010 deleteAddress 不存在 → 10400")
+    void deleteAddress_notFound_throws() {
+        when(addressMapper.selectById(99L)).thenReturn(null);
+        assertThatThrownBy(() -> service.deleteAddress("1", "99"))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("地址");
+    }
 }

@@ -17,6 +17,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.time.OffsetDateTime;
+
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import java.util.List;
@@ -351,4 +353,52 @@ class IamRealNameServiceImplTest {
     // ============================================================
     // REAL-012 拒绝 happy 已有 — listChanges sort verification
     // ============================================================
+
+    // ============================================================
+    // REAL-002 getPersonalRealName
+    // ============================================================
+    @Test
+    @DisplayName("REAL-002 getPersonalRealName 不存在 → 10400")
+    void real_002_notFound_throws() {
+        when(userRealNameMapper.selectById(999L)).thenReturn(null);
+        assertThatThrownBy(() -> service.getPersonalRealName("999"))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("个人实名");
+    }
+
+    @Test
+    @DisplayName("REAL-002 getPersonalRealName happy")
+    void real_002_happy() {
+        IamUserRealNameDO row = new IamUserRealNameDO();
+        row.setUserId(100L); row.setRealName("张三"); row.setIdType("ID_CARD");
+        row.setVerifiedAt(OffsetDateTime.now());
+        when(userRealNameMapper.selectById(100L)).thenReturn(row);
+        UserRealNameDetailDto out = service.getPersonalRealName("100");
+        assertThat(out.userId()).isEqualTo("100");
+        assertThat(out.idType()).isEqualTo("ID_CARD");
+    }
+
+    // ============================================================
+    // REAL-005 getEnterpriseRealName
+    // ============================================================
+    @Test
+    @DisplayName("REAL-005 getEnterpriseRealName 不存在 → 10400")
+    void real_005_notFound_throws() {
+        when(accountRealNameMapper.selectCurrentByAccountId(999L)).thenReturn(null);
+        assertThatThrownBy(() -> service.getEnterpriseRealName("999", null))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("企业实名");
+    }
+
+    // ============================================================
+    // REAL-009 getChange
+    // ============================================================
+    @Test
+    @DisplayName("REAL-009 getChange 不存在 → 10400")
+    void real_009_notFound_throws() {
+        when(changeLogMapper.selectById(999L)).thenReturn(null);
+        assertThatThrownBy(() -> service.getChange("200", "999"))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("变更");
+    }
 }
