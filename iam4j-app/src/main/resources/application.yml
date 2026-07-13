@@ -35,6 +35,10 @@ spring:
       # 慢 SQL 阈值（毫秒）— 超时自动记录到 Druid Monitor
       slow-sql-millis: 1000
       log-slow-sql: true
+      # wall filter 配置 — 允许 partial index（CREATE INDEX ... WHERE）等非基础 DDL
+      # Flyway 迁移会用 PG 特有语法，否则 wall 会拦截
+      wall:
+        none-base-statement-allow: true
       # StatViewServlet — 监控页（/druid，默认 8080 端口）
       stat-view-servlet:
         enabled: true
@@ -48,6 +52,11 @@ spring:
     enabled: true
     locations: classpath:db/migration
     baseline-on-migrate: true
+    # P0-1 修复：Flyway 走独立 JDBC 连接，绕过 Druid wall filter（wall 拦截 CREATE INDEX ... WHERE 等 PG 特有 DDL）
+    # 用 spring.flyway.url/user/password 直连 PG，不经过 Druid DataSource
+    url: ${spring.datasource.url}
+    user: ${spring.datasource.username}
+    password: ${spring.datasource.password}
 
 # ====================================================================
 # iam4j 三域 starter 配置 — 每个 starter 独立 mode / enable-api / remote-url

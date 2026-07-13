@@ -170,7 +170,7 @@ class IamRealNameControllerIntegrationTest {
     // REAL-004 法人未实名 → 10605
     // ============================================================
     @Test
-    @DisplayName("REAL-004 法人未实名 → 10106 (BUSINESS_RULE_ERROR, 映射自 10605)")
+    @DisplayName("REAL-004 法人未实名 → 10605 (法人未实名业务码)")
     void real_004_legalPersonNotVerified() throws Exception {
         long userId = createUser("real4np");   // 没个人实名
         long accountId = createEnterpriseAccount();
@@ -180,7 +180,7 @@ class IamRealNameControllerIntegrationTest {
                         uniqueCreditNo(), "TestCo", null), json()),
                 String.class);
         ApiResponse<?> parsed = MAPPER.readValue(resp.getBody(), ApiResponse.class);
-        assertThat(parsed.getCode()).isEqualTo(10106);
+        assertThat(parsed.getCode()).isEqualTo(10605);
     }
 
     // ============================================================
@@ -210,14 +210,14 @@ class IamRealNameControllerIntegrationTest {
         assertThat(applied.getBody().getData().approvalStatus()).isEqualTo("PENDING");
         String changeId = applied.getBody().getData().changeId();
 
-        // 重复申请 → 10106 (BUSINESS_RULE_ERROR, 映射自 ErrorCode.PENDING_CHANGE_EXISTS=10606)
+        // 重复申请 → 10606 (PENDING_CHANGE_EXISTS 业务码)
         ResponseEntity<String> dup = http.exchange(
                 base + "/v1/accounts/" + accountId + "/real-name/changes", HttpMethod.POST,
                 new HttpEntity<>(new ApplyChangeRequest("FULL_NAME",
                         Map.of("full_name", "OtherCo"), null, null), json()),
                 String.class);
         ApiResponse<?> dupParsed = MAPPER.readValue(dup.getBody(), ApiResponse.class);
-        assertThat(dupParsed.getCode()).isEqualTo(10106);
+        assertThat(dupParsed.getCode()).isEqualTo(10606);
 
         // 审批通过
         ResponseEntity<ApiResponse<AccountRealNameChangeDto>> approved = http.exchange(

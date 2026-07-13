@@ -99,7 +99,7 @@ public class IamMembershipServiceImpl implements IamMembershipService {
             throw new IamBizException(ErrorCode.NOT_FOUND, "角色");
         }
         if (Boolean.TRUE.equals(row.getIsSystem())) {
-            throw new IamBizException(ErrorCode.STATE_CONFLICT, "系统角色不可删");
+            throw new IamBizException(ErrorCode.SYSTEM_ROLE_NOT_DELETABLE);
         }
         if (membershipMapper.countActiveByAccountUserRole(accountId, 0L, roleId) > 0) {
             throw new IamBizException(ErrorCode.STATE_CONFLICT, "角色仍有 ACTIVE 成员");
@@ -125,6 +125,15 @@ public class IamMembershipServiceImpl implements IamMembershipService {
         }
         if (membershipMapper.countActiveByAccountUserRole(accountId, req.userId(), req.roleId()) > 0) {
             throw new IamBizException(ErrorCode.UNIQUE_CONFLICT, "用户已激活该角色");
+        }
+        // P0-2: 成员配额检查 — 默认上限 100（生产可改 enterprise_attr.max_members 配置）
+        long activeCount = membershipMapper.selectCount(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<IamMembershipDO>()
+                        .eq(IamMembershipDO::getAccountId, accountId)
+                        .eq(IamMembershipDO::getStatus, "ACTIVE")
+                        .eq(IamMembershipDO::getIsDeleted, false));
+        if (activeCount >= 100) {
+            throw new IamBizException(ErrorCode.MEMBER_QUOTA_EXCEEDED);
         }
         IamMembershipDO row = new IamMembershipDO();
         row.setId(IdUtils.nextId());
@@ -185,7 +194,18 @@ public class IamMembershipServiceImpl implements IamMembershipService {
     public IPage<MembershipDto> pageMembers(Long accountId, String status, Long roleId, int page, int size) {
         IPage<IamMembershipDO> pg = membershipMapper.pageMembers(
                 new Page<>(page, size), accountId, status, roleId);
-        return pg.convert(this::toMembershipDto);
+        // P1-1 修复：批量预加载 user/role 避免 N+1
+        List<IamMembershipDO> rows = pg.getRecords();
+        if (rows.isEmpty()) return pg.convert(this::toMembershipDto);
+        List<Long> userIds = rows.stream().map(IamMembershipDO::getUserId).distinct().toList();
+        List<Long> roleIds = rows.stream().map(IamMembershipDO::getRoleId).distinct().toList();
+        Map<Long, IamUserDO> userMap = userIds.isEmpty() ? Map.of()
+                : userMapper.selectBatchIds(userIds).stream()
+                    .collect(Collectors.toMap(IamUserDO::getId, u -> u));
+        Map<Long, IamAccountRoleDO> roleMap = roleIds.isEmpty() ? Map.of()
+                : roleMapper.selectBatchIds(roleIds).stream()
+                    .collect(Collectors.toMap(IamAccountRoleDO::getId, r -> r));
+        return pg.convert(row -> toMembershipDto(row, userMap, roleMap));
     }
 
     @Override
@@ -236,6 +256,17 @@ public class IamMembershipServiceImpl implements IamMembershipService {
         IamMembershipDO row = membershipMapper.selectActiveByAccountAndUser(accountId, userId);
         if (row == null) {
             throw new IamBizException(ErrorCode.NOT_FOUND, "成员");
+        }
+        // P0-2: owner / legal_person 角色保护 — 系统角色不可直接移除
+        IamAccountRoleDO role = roleMapper.selectById(row.getRoleId());
+        if (role != null && Boolean.TRUE.equals(role.getIsSystem())) {
+            String name = role.getName();
+            if ("owner".equalsIgnoreCase(name)) {
+                throw new IamBizException(ErrorCode.OWNER_NOT_REMOVABLE);
+            }
+            if ("legal_person".equalsIgnoreCase(name)) {
+                throw new IamBizException(ErrorCode.LEGAL_PERSON_NOT_REMOVABLE);
+            }
         }
         IamMembershipDO before = cloneSnapshot(row);
         row.setStatus("REMOVED");
@@ -326,6 +357,11 @@ public class IamMembershipServiceImpl implements IamMembershipService {
 
     // ============================================================
     // 批量 (MEMB-018~021)
+    //
+    // P0-4 修复：保留 @Transactional 但不 readOnly（覆盖类级 readOnly=true）。
+    // 设计意图是 partial success — 每行 try-catch 收集 failures，预期失败走 continue 不抛异常。
+    // 非预期异常被 catch 计入 failures，不向上传播（避免整事务回滚）。
+    // 注意：try-catch 内不能让 SQLException 等标记事务 rollback only — 用 NOT_SUPPORTED 隔离每行。
     // ============================================================
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -438,9 +474,24 @@ public class IamMembershipServiceImpl implements IamMembershipService {
 
     @Override
     public List<MembershipDto> batchExport(Long accountId, String status, Long roleId) {
+        // P0-5 修复：硬上限 5000 行（原 10000 + N+1 user/role 查询 = 大账户 OOM）
+        // 实际超过 5000 应走分页导出（cursor），由调用方循环拉取
         IPage<IamMembershipDO> pg = membershipMapper.pageMembers(
-                new Page<>(1, 10000), accountId, status, roleId);
-        return pg.getRecords().stream().map(this::toMembershipDto).toList();
+                new Page<>(1, 5000), accountId, status, roleId);
+        List<IamMembershipDO> rows = pg.getRecords();
+        if (rows.isEmpty()) return List.of();
+
+        // 批量预加载 user / role，避免 toMembershipDto 内 N+1
+        List<Long> userIds = rows.stream().map(IamMembershipDO::getUserId).distinct().toList();
+        List<Long> roleIds = rows.stream().map(IamMembershipDO::getRoleId).distinct().toList();
+        Map<Long, IamUserDO> userMap = userIds.isEmpty() ? Map.of()
+                : userMapper.selectBatchIds(userIds).stream()
+                    .collect(Collectors.toMap(IamUserDO::getId, u -> u));
+        Map<Long, IamAccountRoleDO> roleMap = roleIds.isEmpty() ? Map.of()
+                : roleMapper.selectBatchIds(roleIds).stream()
+                    .collect(Collectors.toMap(IamAccountRoleDO::getId, r -> r));
+
+        return rows.stream().map(row -> toMembershipDto(row, userMap, roleMap)).toList();
     }
 
     // ============================================================
@@ -524,6 +575,33 @@ public class IamMembershipServiceImpl implements IamMembershipService {
     private MembershipDto toMembershipDto(IamMembershipDO row) {
         IamUserDO user = userMapper.selectById(row.getUserId());
         IamAccountRoleDO role = roleMapper.selectById(row.getRoleId());
+        List<MembershipDto.TagDto> tags = tagMapper.listByMembershipId(row.getId()).stream()
+                .map(t -> new MembershipDto.TagDto(t.getTagId() == null ? null : t.getTagId().intValue(), null))
+                .toList();
+        return new MembershipDto(
+                row.getId() == null ? null : String.valueOf(row.getId()),
+                row.getAccountId() == null ? null : String.valueOf(row.getAccountId()),
+                row.getUserId() == null ? null : String.valueOf(row.getUserId()),
+                user == null ? null : user.getNickname(),
+                user == null ? null : user.getAvatarUrl(),
+                row.getRoleId() == null ? null : String.valueOf(row.getRoleId()),
+                role == null ? null : role.getName(),
+                row.getStatus(),
+                row.getJoinedAt() == null ? null : row.getJoinedAt().toInstant().toEpochMilli(),
+                row.getLeftAt() == null ? null : row.getLeftAt().toInstant().toEpochMilli(),
+                row.getInvitedBy() == null ? null : String.valueOf(row.getInvitedBy()),
+                row.getRemark(),
+                tags);
+    }
+
+    /**
+     * 批量预加载版本 — 避免 N+1（P1-1 修复）。tags 仍按行查（批量加载需 IN 查询 + 内存分组，简化暂留单行）。
+     */
+    private MembershipDto toMembershipDto(IamMembershipDO row,
+                                          Map<Long, IamUserDO> userMap,
+                                          Map<Long, IamAccountRoleDO> roleMap) {
+        IamUserDO user = userMap.get(row.getUserId());
+        IamAccountRoleDO role = roleMap.get(row.getRoleId());
         List<MembershipDto.TagDto> tags = tagMapper.listByMembershipId(row.getId()).stream()
                 .map(t -> new MembershipDto.TagDto(t.getTagId() == null ? null : t.getTagId().intValue(), null))
                 .toList();

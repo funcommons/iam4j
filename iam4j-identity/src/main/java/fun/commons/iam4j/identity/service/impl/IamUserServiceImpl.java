@@ -492,6 +492,9 @@ public class IamUserServiceImpl implements IamUserService {
                 return MergeRunner.skipWith(sk, "PHONE", Map.of("phone_hash", r.getPhoneHash()), "目标用户已绑定该手机");
             }
             @Override public void migrate(long t, IamUserPhoneDO r) {
+                // P0-1 修复：uk_phone_hash_active 要求 phone_hash 全局唯一（is_deleted=false）
+                // migrate 前先软删 source 行，避免插 target 时与 source 残留行冲突
+                phoneMapper.deleteById(r.getId());
                 r.setUserId(t); r.setId(IdUtils.nextId()); r.setIsPrimary(false);
                 phoneMapper.insert(r);
             }
@@ -517,6 +520,8 @@ public class IamUserServiceImpl implements IamUserService {
                 return MergeRunner.skipWith(sk, "EMAIL", Map.of("email", r.getEmail()), "目标用户已绑定该邮箱");
             }
             @Override public void migrate(long t, IamUserEmailDO r) {
+                // P0-1 修复：uk_email_active 要求 email 全局唯一（is_deleted=false）
+                emailMapper.deleteById(r.getId());
                 r.setUserId(t); r.setId(IdUtils.nextId()); r.setIsPrimary(false);
                 emailMapper.insert(r);
             }
