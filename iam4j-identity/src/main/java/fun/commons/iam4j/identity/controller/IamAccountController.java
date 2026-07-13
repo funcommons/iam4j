@@ -2,6 +2,7 @@ package fun.commons.iam4j.identity.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import fun.commons.framework4j.web.ApiResponse;
+import fun.commons.framework4j.ratelimit.annotation.RateLimit;
 import fun.commons.framework4j.accesstoken.annotation.RequiresToken;
 import fun.commons.iam4j.identity.dto.*;
 import fun.commons.iam4j.identity.service.IamAccountService;
@@ -44,6 +45,7 @@ public class IamAccountController {
     // ============ 主资源 (ACCT-001~006) ============
 
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 30, window = "1m")
     @PostMapping
     public ApiResponse<AccountAdminDto> create(@Valid @RequestBody CreateAccountRequest req) {
         return ApiResponse.success(accountService.create(req));
@@ -56,6 +58,7 @@ public class IamAccountController {
     }
 
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 30, window = "1m")
     @PatchMapping("/{accountId}")
     public ApiResponse<AccountAdminDto> update(@PathVariable String accountId,
                                               @Valid @RequestBody UpdateAccountRequest req) {
@@ -63,6 +66,7 @@ public class IamAccountController {
     }
 
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 5, window = "1m")
     @PostMapping("/{accountId}/upgrade-to-enterprise")
     public ApiResponse<AccountAdminDto> upgrade(@PathVariable String accountId,
                                                 @Valid @RequestBody UpgradeToEnterpriseRequest req) {
@@ -70,6 +74,7 @@ public class IamAccountController {
     }
 
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 20, window = "1m")
     @PatchMapping("/{accountId}/status")
     public ApiResponse<AccountAdminDto> changeStatus(@PathVariable String accountId,
                                                      @Valid @RequestBody ChangeAccountStatusRequest req) {
@@ -92,6 +97,7 @@ public class IamAccountController {
     }
 
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 30, window = "1m")
     @PostMapping("/{accountId}/addresses")
     public ApiResponse<AccountAddressDto> addAddress(@PathVariable String accountId,
                                                       @Valid @RequestBody CreateAddressRequest req) {
@@ -99,6 +105,7 @@ public class IamAccountController {
     }
 
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 30, window = "1m")
     @PatchMapping("/{accountId}/addresses/{addressId}")
     public ApiResponse<AccountAddressDto> updateAddress(@PathVariable String accountId,
                                                          @PathVariable String addressId,
@@ -107,6 +114,7 @@ public class IamAccountController {
     }
 
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 30, window = "1m")
     @DeleteMapping("/{accountId}/addresses/{addressId}")
     public ApiResponse<Void> deleteAddress(@PathVariable String accountId,
                                             @PathVariable String addressId) {
@@ -123,6 +131,7 @@ public class IamAccountController {
     }
 
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 30, window = "1m")
     @PutMapping("/{accountId}/tags")
     public ApiResponse<List<Integer>> setTags(@PathVariable String accountId,
                                               @Valid @RequestBody SetAccountTagsRequest req) {

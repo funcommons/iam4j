@@ -33,10 +33,14 @@ public final class OperatorContext {
         return uid == 0L ? "0" : String.valueOf(uid);
     }
 
-    /** 从 HTTP 请求头读客户端 IP；按 X-Forwarded-For → X-Real-IP → remoteAddr 顺序兜底；无请求上下文 → "unknown" */
+    /**
+     * 从 HTTP 请求头读客户端 IP；按 X-Forwarded-For → X-Real-IP → remoteAddr 顺序兜底。
+     * <p>无请求上下文（embedded 模式 / 异步线程 / 定时任务）→ "embedded-no-http"，
+     * 标识审计日志来源非 HTTP 通道，便于追溯（P1-6 修复，原 "unknown" 信息丢失）。
+     */
     public static String currentIp() {
         HttpServletRequest req = currentRequest();
-        if (req == null) return "unknown";
+        if (req == null) return "embedded-no-http";
         String xff = req.getHeader("X-Forwarded-For");
         if (xff != null && !xff.isBlank()) {
             int comma = xff.indexOf(',');

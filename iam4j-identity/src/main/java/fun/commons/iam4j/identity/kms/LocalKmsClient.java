@@ -38,7 +38,7 @@ public class LocalKmsClient implements KmsClient {
         }
     }
 
-    private final byte[] key;
+    private byte[] key;  // 非 final — 支持 rotate()
 
     public LocalKmsClient() {
         this.key = getOrCreateKey();
@@ -55,13 +55,23 @@ public class LocalKmsClient implements KmsClient {
     }
 
     @Override
-    public void rotate() {
+    /**
+     * 轮换密钥 — 删除旧 key 文件并立即生成新 key（更新内存 + 落盘）。
+     * <p>P1-7 修复：原实现删文件后 throw，调用方拿不到新 key。
+     * 现改为删旧 → 生成新 → 更新 this.key → 落盘。
+     * <p>注意：已用旧 key 加密的存量数据（phone_encrypted / id_no_encrypted / credit_no_encrypted）
+     * 不会被自动重新加密 — 需要业务侧跑迁移任务。生产环境用真实 KMS 时不需要此方法。
+     */
+    public synchronized void rotate() {
         try {
             Files.deleteIfExists(KEY_FILE);
+            byte[] fresh = new byte[32];
+            new SecureRandom().nextBytes(fresh);
+            Files.write(KEY_FILE, fresh);
+            this.key = fresh;
+            log.info("KMS stub: rotated AES-256 key at {}", KEY_FILE);
         } catch (IOException e) {
             throw new IllegalStateException("rotate failed", e);
         }
-        throw new UnsupportedOperationException(
-                "LocalKmsClient.rotate — key already regenerated on next JVM start (current process holds in-memory copy)");
     }
 }

@@ -354,16 +354,7 @@ public class IamRealNameServiceImpl implements IamRealNameService {
                         IamAccountDO before = cloneAccount(account);
                         account.setName(v.toString());
                         accountMapper.updateById(account);
-                        // 同步 enterprise_attr.name
-                        IamEnterpriseAttrDO ent = new IamEnterpriseAttrDO();
-                        ent.setAccountId(aid);
-                        ent.setName(v.toString());
-                        ent.setIndustry("");
-                        ent.setProvince("");
-                        ent.setCity("");
-                        // 用 update 而不是 insert
-                        org.springframework.beans.BeanUtils.copyProperties(new IamEnterpriseAttrDO(), ent);
-                        // 简化：直接 updateById（如果不存在则插）
+                        // 同步 enterprise_attr.name（P1-3 修复：删除 BeanUtils.copyProperties 死代码 — 它把空对象复制到 ent 清空字段）
                         enterpriseAttrUpdateName(aid, v.toString());
                         // 写 iami_account_change_log
                         writeAccountChangeLog(aid, "NAME_CHANGE", before, account, "REALNAME_UPDATE");

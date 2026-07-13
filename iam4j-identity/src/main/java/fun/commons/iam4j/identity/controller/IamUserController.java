@@ -4,6 +4,7 @@ import fun.commons.iam4j.identity.dto.*;
 import fun.commons.iam4j.identity.service.IamUserService;
 import fun.commons.framework4j.web.ApiResponse;
 import fun.commons.framework4j.accesstoken.annotation.RequiresToken;
+import fun.commons.framework4j.ratelimit.annotation.RateLimit;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,6 +31,7 @@ public class IamUserController {
     // USER-001 POST /v1/users — 创建用户
     // ============================================================
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 5, window = "1m")
     @PostMapping
     public ApiResponse<UserDto> createUser(@Valid @RequestBody CreateUserRequest req) {
         log.debug("createUser: nickname={}", req.nickname());
@@ -50,6 +52,7 @@ public class IamUserController {
     // USER-003 PATCH /v1/users/{userId} — 更新用户基本信息
     // ============================================================
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 60, window = "1m")
     @PatchMapping("/{userId}")
     public ApiResponse<UserDto> updateUser(@PathVariable String userId,
                                            @Valid @RequestBody UpdateUserRequest req) {
@@ -61,6 +64,7 @@ public class IamUserController {
     // USER-004 POST /v1/users/{userId}/phones — 绑定手机
     // ============================================================
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 20, window = "1m")
     @PostMapping("/{userId}/phones")
     public ApiResponse<UserPhoneDto> bindPhone(@PathVariable String userId,
                                                @Valid @RequestBody BindPhoneRequest req) {
@@ -72,6 +76,7 @@ public class IamUserController {
     // USER-005 DELETE /v1/users/{userId}/phones/{phoneId} — 解绑手机
     // ============================================================
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 20, window = "1m")
     @DeleteMapping("/{userId}/phones/{phoneId}")
     public ApiResponse<Void> unbindPhone(@PathVariable String userId,
                                          @PathVariable String phoneId) {
@@ -84,6 +89,7 @@ public class IamUserController {
     // USER-006 POST /v1/users/{userId}/emails — 绑定邮箱
     // ============================================================
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 20, window = "1m")
     @PostMapping("/{userId}/emails")
     public ApiResponse<UserEmailDto> bindEmail(@PathVariable String userId,
                                                @Valid @RequestBody BindEmailRequest req) {
@@ -95,6 +101,7 @@ public class IamUserController {
     // USER-007 DELETE /v1/users/{userId}/emails/{emailId} — 解绑邮箱
     // ============================================================
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 20, window = "1m")
     @DeleteMapping("/{userId}/emails/{emailId}")
     public ApiResponse<Void> unbindEmail(@PathVariable String userId,
                                          @PathVariable String emailId) {
@@ -117,6 +124,7 @@ public class IamUserController {
     // USER-009 POST /v1/users/{userId}/third-party-binds — 绑定三方平台
     // ============================================================
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 20, window = "1m")
     @PostMapping("/{userId}/third-party-binds")
     public ApiResponse<UserThirdPartyBindDto> bindThirdParty(@PathVariable String userId,
                                                              @Valid @RequestBody BindThirdPartyRequest req) {
@@ -128,6 +136,7 @@ public class IamUserController {
     // USER-010 DELETE /v1/users/{userId}/third-party-binds/{bindId} — 解绑三方
     // ============================================================
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 20, window = "1m")
     @DeleteMapping("/{userId}/third-party-binds/{bindId}")
     public ApiResponse<Void> unbindThirdParty(@PathVariable String userId,
                                                @PathVariable String bindId) {
@@ -150,6 +159,7 @@ public class IamUserController {
     // USER-012 PUT /v1/users/{userId}/tags — 设置标签（全量替换）
     // ============================================================
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 60, window = "1m")
     @PutMapping("/{userId}/tags")
     public ApiResponse<Void> setTags(@PathVariable String userId,
                                      @Valid @RequestBody SetUserTagsRequest req) {
@@ -162,6 +172,7 @@ public class IamUserController {
     // USER-013 DELETE /v1/users/{userId}/tags/{tagName} — 删除标签
     // ============================================================
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 60, window = "1m")
     @DeleteMapping("/{userId}/tags/{tagName}")
     public ApiResponse<Void> deleteTag(@PathVariable String userId,
                                        @PathVariable String tagName) {
@@ -194,6 +205,7 @@ public class IamUserController {
     // USER-016 PUT /v1/users/{userId}/default-account — 设置默认账户
     // ============================================================
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 30, window = "1m")
     @PutMapping("/{userId}/default-account")
     public ApiResponse<UserDefaultAccountDto> setDefaultAccount(@PathVariable String userId,
                                                                 @Valid @RequestBody SetDefaultAccountRequest req) {
@@ -205,6 +217,7 @@ public class IamUserController {
     // USER-017 PATCH /v1/users/{userId}/status — 冻结/解冻/注销
     // ============================================================
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 20, window = "1m")
     @PatchMapping("/{userId}/status")
     public ApiResponse<Void> changeStatus(@PathVariable String userId,
                                          @Valid @RequestBody ChangeUserStatusRequest req) {
@@ -217,6 +230,7 @@ public class IamUserController {
     // USER-018 POST /v1/users/merge — 用户合并
     // ============================================================
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 5, window = "1m")
     @PostMapping("/merge")
     public ApiResponse<MergeUsersResponse> mergeUsers(@Valid @RequestBody MergeUsersRequest req) {
         log.warn("mergeUsers: source={} target={} strategy={}", req.sourceUserId(), req.targetUserId(), req.conflictStrategy());

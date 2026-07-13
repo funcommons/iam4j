@@ -2,6 +2,7 @@ package fun.commons.iam4j.identity.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import fun.commons.framework4j.web.ApiResponse;
+import fun.commons.framework4j.ratelimit.annotation.RateLimit;
 import fun.commons.framework4j.accesstoken.annotation.RequiresToken;
 import fun.commons.iam4j.identity.dto.*;
 import fun.commons.iam4j.identity.service.IamRealNameService;
@@ -40,6 +41,7 @@ public class IamRealNameController {
     // ============ 个人实名 (REAL-001~003) ============
 
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 5, window = "1m")
     @PostMapping("/v1/users/{userId}/real-name")
     public ApiResponse<RealNameStatusDto> submitPersonal(@PathVariable String userId,
                                                        @Valid @RequestBody SubmitPersonalRealNameRequest req) {
@@ -63,6 +65,7 @@ public class IamRealNameController {
     // ============ 企业实名 (REAL-004~006) ============
 
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 5, window = "1m")
     @PostMapping("/v1/accounts/{accountId}/real-name")
     public ApiResponse<AccountRealNameDto> submitEnterprise(@PathVariable String accountId,
                                                             @Valid @RequestBody SubmitEnterpriseRealNameRequest req) {
@@ -88,6 +91,7 @@ public class IamRealNameController {
     // ============ 变更 (REAL-007~012) ============
 
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 5, window = "1m")
     @PostMapping("/v1/accounts/{accountId}/real-name/changes")
     public ApiResponse<AccountRealNameChangeDto> applyChange(@PathVariable String accountId,
                                                              @Valid @RequestBody ApplyChangeRequest req) {
@@ -109,6 +113,7 @@ public class IamRealNameController {
     }
 
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 10, window = "1m")
     @PostMapping("/v1/accounts/{accountId}/real-name/changes/{changeId}/confirm")
     public ApiResponse<AccountRealNameChangeDto> confirmChange(@PathVariable String accountId,
                                                                 @PathVariable String changeId,
@@ -117,6 +122,7 @@ public class IamRealNameController {
     }
 
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 20, window = "1m")
     @PostMapping("/v1/accounts/{accountId}/real-name/changes/{changeId}/approve")
     public ApiResponse<AccountRealNameChangeDto> approveChange(@PathVariable String accountId,
                                                                @PathVariable String changeId,
@@ -126,6 +132,7 @@ public class IamRealNameController {
     }
 
     @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 20, window = "1m")
     @PostMapping("/v1/accounts/{accountId}/real-name/changes/{changeId}/reject")
     public ApiResponse<AccountRealNameChangeDto> rejectChange(@PathVariable String accountId,
                                                              @PathVariable String changeId,
