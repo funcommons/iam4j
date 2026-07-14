@@ -451,4 +451,562 @@ class IamMembershipServiceImplTest {
                 .isInstanceOf(IamBizException.class)
                 .hasMessageContaining("账户");
     }
+
+    // ============================================================
+    // MEMB-020 batchChangeRole happy
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-020 batchChangeRole happy：1 成功改角色")
+    void batchChangeRole_happy() {
+        long accountId = 1L;
+        long newRoleId = 3L;
+        long userId = 100L;
+        IamAccountRoleDO newRole = roleFixture(newRoleId, accountId, "manager", false);
+        when(roleMapper.selectById(newRoleId)).thenReturn(newRole);
+        IamMembershipDO row = new IamMembershipDO();
+        row.setId(1L); row.setAccountId(accountId); row.setUserId(userId);
+        row.setRoleId(2L); row.setStatus("ACTIVE");
+        when(membershipMapper.selectActiveByAccountAndUser(accountId, userId)).thenReturn(row);
+        when(membershipMapper.updateById(any())).thenReturn(1);
+        when(auditLogMapper.insert(any())).thenReturn(1);
+        BatchMembersResponse out = service.batchChangeRole(accountId,
+                new BatchChangeRoleRequest(List.of(userId), newRoleId));
+        assertThat(out.successCount()).isEqualTo(1);
+        assertThat(out.failures()).isEmpty();
+    }
+
+    // ============================================================
+    // MEMB-019 batchRemove happy
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-019 batchRemove happy：1 成功移除")
+    void batchRemove_happy() {
+        long accountId = 1L;
+        long userId = 100L;
+        IamMembershipDO row = new IamMembershipDO();
+        row.setId(1L); row.setAccountId(accountId); row.setUserId(userId);
+        row.setRoleId(2L); row.setStatus("ACTIVE");
+        when(membershipMapper.selectActiveByAccountAndUser(accountId, userId)).thenReturn(row);
+        when(membershipMapper.updateById(any())).thenReturn(1);
+        when(auditLogMapper.insert(any())).thenReturn(1);
+        BatchMembersResponse out = service.batchRemove(accountId,
+                new BatchRemoveMembersRequest(List.of(userId), null));
+        assertThat(out.successCount()).isEqualTo(1);
+    }
+
+    // ============================================================
+    // MEMB-021 batchExport
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-021 batchExport 批量预加载 + 上限 5000")
+    void batchExport_happy() {
+        IamMembershipDO row = new IamMembershipDO();
+        row.setId(1L); row.setAccountId(1L); row.setUserId(100L);
+        row.setRoleId(2L); row.setStatus("ACTIVE");
+        when(membershipMapper.pageMembers(any(), eq(1L), eq("ACTIVE"), eq(null)))
+                .thenReturn(new Page<IamMembershipDO>(1, 5000).setRecords(List.of(row)));
+        IamUserDO user = new IamUserDO(); user.setId(100L); user.setNickname("alice");
+        when(userMapper.selectBatchIds(List.of(100L))).thenReturn(List.of(user));
+        IamAccountRoleDO role = roleFixture(2L, 1L, "dev", false);
+        when(roleMapper.selectBatchIds(List.of(2L))).thenReturn(List.of(role));
+        when(tagMapper.listByMembershipId(1L)).thenReturn(List.of());
+        List<MembershipDto> out = service.batchExport(1L, "ACTIVE", null);
+        assertThat(out).hasSize(1);
+        assertThat(out.get(0).nickname()).isEqualTo("alice");
+    }
+
+    // ============================================================
+    // MEMB-014 leaveAccount 不存在 → 10400
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-014 leaveAccount 不存在 → 10400")
+    void leaveAccount_notFound_throws() {
+        when(membershipMapper.selectActiveByAccountAndUser(1L, 99L)).thenReturn(null);
+        assertThatThrownBy(() -> service.leaveAccount(1L, 99L))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("成员");
+    }
+
+    // ============================================================
+    // MEMB-011 changeMemberRole 不存在 → 10400
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-011 changeMemberRole 成员不存在 → 10400")
+    void changeMemberRole_memberNotFound_throws() {
+        when(membershipMapper.selectActiveByAccountAndUser(1L, 99L)).thenReturn(null);
+        assertThatThrownBy(() -> service.changeMemberRole(1L, 99L, 2L))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("成员");
+    }
+
+    // ============================================================
+    // MEMB-011 changeMemberRole 角色不存在 → 10400
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-011 changeMemberRole 角色不存在 → 10400")
+    void changeMemberRole_roleNotFound_throws() {
+        IamMembershipDO row = new IamMembershipDO();
+        row.setId(1L); row.setAccountId(1L); row.setUserId(100L);
+        row.setRoleId(2L); row.setStatus("ACTIVE");
+        when(membershipMapper.selectActiveByAccountAndUser(1L, 100L)).thenReturn(row);
+        when(roleMapper.selectById(99L)).thenReturn(null);
+        assertThatThrownBy(() -> service.changeMemberRole(1L, 100L, 99L))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("角色");
+    }
+
+    // ============================================================
+    // MEMB-013 removeMember 不存在 → 10400
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-013 removeMember 不存在 → 10400")
+    void removeMember_notFound_throws() {
+        when(membershipMapper.selectActiveByAccountAndUser(1L, 99L)).thenReturn(null);
+        assertThatThrownBy(() -> service.removeMember(1L, 99L, "test"))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("成员");
+    }
+
+    // ============================================================
+    // MEMB-008 reject 不存在 → 10402
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-008 reject 非 PENDING → 10402")
+    void reject_notPending_throws() {
+        when(membershipMapper.selectPendingById(99L)).thenReturn(null);
+        assertThatThrownBy(() -> service.reject(99L, "busy"))
+                .isInstanceOf(IamBizException.class);
+    }
+
+    // ============================================================
+    // MEMB-003 updateRole 角色不存在 → 10400
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-003 updateRole 角色不存在 → 10400")
+    void updateRole_notFound_throws() {
+        when(roleMapper.selectById(99L)).thenReturn(null);
+        assertThatThrownBy(() -> service.updateRole(1L, 99L, new UpdateRoleRequest("x", null)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("角色");
+    }
+
+    // ============================================================
+    // MEMB-004 deleteRole 角色不存在 → 10400
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-004 deleteRole 角色不存在 → 10400")
+    void deleteRole_notFound_throws() {
+        when(roleMapper.selectById(99L)).thenReturn(null);
+        assertThatThrownBy(() -> service.deleteRole(1L, 99L))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("角色");
+    }
+
+    // ============================================================
+    // MEMB-004 deleteRole 角色仍有 ACTIVE 成员 → 10402
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-004 deleteRole 角色仍有 ACTIVE 成员 → 10402")
+    void deleteRole_hasMembers_throws() {
+        IamAccountRoleDO role = roleFixture(2L, 1L, "dev", false);
+        when(roleMapper.selectById(2L)).thenReturn(role);
+        when(membershipMapper.countActiveByAccountUserRole(1L, 0L, 2L)).thenReturn(3L);
+        assertThatThrownBy(() -> service.deleteRole(1L, 2L))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("ACTIVE");
+    }
+
+    // ============================================================
+    // MEMB-002 createRole 账户不存在 + displayName/sortOrder null 分支
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-002 createRole 账户不存在 → 10400")
+    void createRole_accountNotFound_throws() {
+        when(accountMapper.selectActiveById(99L)).thenReturn(null);
+        assertThatThrownBy(() -> service.createRole(99L, new CreateRoleRequest("x", null, null)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("账户");
+    }
+
+    @Test
+    @DisplayName("MEMB-002 createRole null displayName / null sortOrder 走 default")
+    void createRole_nullDefaults_applied() {
+        when(accountMapper.selectActiveById(1L)).thenReturn(new IamAccountDO());
+        when(roleMapper.selectByAccountIdAndName(1L, "r")).thenReturn(null);
+        when(roleMapper.insert(any())).thenAnswer(inv -> {
+            IamAccountRoleDO r = inv.getArgument(0);
+            r.setId(50L);
+            return 1;
+        });
+        RoleDto out = service.createRole(1L, new CreateRoleRequest("r", null, null));
+        ArgumentCaptor<IamAccountRoleDO> cap = ArgumentCaptor.forClass(IamAccountRoleDO.class);
+        verify(roleMapper).insert(cap.capture());
+        assertThat(cap.getValue().getDisplayName()).isEqualTo("");
+        assertThat(cap.getValue().getSortOrder()).isEqualTo(0);
+    }
+
+    // ============================================================
+    // MEMB-003 updateRole 系统角色 + happy 路径
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-003 updateRole 系统角色不可改 → 10402")
+    void updateRole_systemRole_throws() {
+        IamAccountRoleDO role = roleFixture(2L, 1L, "owner", true);
+        when(roleMapper.selectById(2L)).thenReturn(role);
+        assertThatThrownBy(() -> service.updateRole(1L, 2L, new UpdateRoleRequest("x", null)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("系统角色");
+    }
+
+    @Test
+    @DisplayName("MEMB-003 updateRole accountId 不匹配 → 10400")
+    void updateRole_accountMismatch_throws() {
+        IamAccountRoleDO role = roleFixture(2L, 99L, "dev", false);
+        when(roleMapper.selectById(2L)).thenReturn(role);
+        assertThatThrownBy(() -> service.updateRole(1L, 2L, new UpdateRoleRequest("x", null)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("角色");
+    }
+
+    @Test
+    @DisplayName("MEMB-003 updateRole happy")
+    void updateRole_happy_persistsFields() {
+        IamAccountRoleDO role = roleFixture(2L, 1L, "dev", false);
+        when(roleMapper.selectById(2L)).thenReturn(role);
+        when(roleMapper.updateById(any())).thenReturn(1);
+        RoleDto out = service.updateRole(1L, 2L, new UpdateRoleRequest("Develop", 5));
+        assertThat(out.displayName()).isEqualTo("Develop");
+        assertThat(role.getSortOrder()).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("MEMB-003 updateRole null 字段不覆盖")
+    void updateRole_nullFields_notOverwritten() {
+        IamAccountRoleDO role = roleFixture(2L, 1L, "dev", false);
+        role.setDisplayName("Old");
+        role.setSortOrder(7);
+        when(roleMapper.selectById(2L)).thenReturn(role);
+        when(roleMapper.updateById(any())).thenReturn(1);
+        service.updateRole(1L, 2L, new UpdateRoleRequest(null, null));
+        assertThat(role.getDisplayName()).isEqualTo("Old");
+        assertThat(role.getSortOrder()).isEqualTo(7);
+    }
+
+    // ============================================================
+    // MEMB-004 deleteRole accountId 不匹配 → 10400
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-004 deleteRole accountId 不匹配 → 10400")
+    void deleteRole_accountMismatch_throws() {
+        IamAccountRoleDO role = roleFixture(2L, 99L, "dev", false);
+        when(roleMapper.selectById(2L)).thenReturn(role);
+        assertThatThrownBy(() -> service.deleteRole(1L, 2L))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("角色");
+    }
+
+    @Test
+    @DisplayName("MEMB-004 deleteRole happy")
+    void deleteRole_happy_deletes() {
+        IamAccountRoleDO role = roleFixture(2L, 1L, "dev", false);
+        when(roleMapper.selectById(2L)).thenReturn(role);
+        when(membershipMapper.countActiveByAccountUserRole(1L, 0L, 2L)).thenReturn(0L);
+        when(roleMapper.deleteById(2L)).thenReturn(1);
+        service.deleteRole(1L, 2L);
+        verify(roleMapper).deleteById(2L);
+    }
+
+    // ============================================================
+    // MEMB-007 accept happy
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-007 accept happy")
+    void accept_happy_setsActive() {
+        IamMembershipDO m = new IamMembershipDO();
+        m.setId(10L); m.setAccountId(1L); m.setUserId(100L); m.setRoleId(2L);
+        m.setStatus("PENDING");
+        when(membershipMapper.selectPendingById(10L)).thenReturn(m);
+        when(membershipMapper.updateById(any())).thenReturn(1);
+
+        MembershipDto out = service.accept(10L);
+        assertThat(out.status()).isEqualTo("ACTIVE");
+        verify(auditLogMapper).insert(any());
+    }
+
+    // ============================================================
+    // MEMB-008 reject happy
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-008 reject happy setsRejected")
+    void reject_happy_setsRejected() {
+        IamMembershipDO m = new IamMembershipDO();
+        m.setId(10L); m.setAccountId(1L); m.setUserId(100L); m.setRoleId(2L);
+        m.setStatus("PENDING");
+        when(membershipMapper.selectPendingById(10L)).thenReturn(m);
+        when(membershipMapper.updateById(any())).thenReturn(1);
+
+        MembershipDto out = service.reject(10L, "busy");
+        assertThat(out.status()).isEqualTo("REJECTED");
+        verify(auditLogMapper).insert(any());
+    }
+
+    // ============================================================
+    // MEMB-009 pageMembers 空列表 + 有数据 + roleMap/userMap
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-009 pageMembers 空列表 → 不调 selectBatchIds")
+    void pageMembers_empty_noBatchLoad() {
+        IPage<IamMembershipDO> pg = new Page<>(1, 20);
+        pg.setRecords(List.of());
+        when(membershipMapper.pageMembers(any(), eq(1L), eq(null), eq(null))).thenReturn(pg);
+
+        IPage<MembershipDto> out = service.pageMembers(1L, null, null, 1, 20);
+        assertThat(out.getRecords()).isEmpty();
+        verify(userMapper, never()).selectBatchIds(any());
+    }
+
+    @Test
+    @DisplayName("MEMB-009 pageMembers 有数据 → 批量预加载")
+    void pageMembers_withData_batchLoads() {
+        IamMembershipDO m = new IamMembershipDO();
+        m.setId(10L); m.setAccountId(1L); m.setUserId(100L); m.setRoleId(2L);
+        m.setStatus("ACTIVE");
+        IPage<IamMembershipDO> pg = new Page<>(1, 20);
+        pg.setRecords(List.of(m));
+        when(membershipMapper.pageMembers(any(), eq(1L), eq("ACTIVE"), eq(null))).thenReturn(pg);
+        IamUserDO u = new IamUserDO(); u.setId(100L); u.setNickname("alice");
+        when(userMapper.selectBatchIds(any())).thenReturn(List.of(u));
+        when(roleMapper.selectBatchIds(any())).thenReturn(List.of());
+
+        IPage<MembershipDto> out = service.pageMembers(1L, "ACTIVE", null, 1, 20);
+        assertThat(out.getRecords()).hasSize(1);
+    }
+
+    // ============================================================
+    // MEMB-013 changeMemberStatus SUSPEND → audit action SUSPEND
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-013 changeMemberStatus SUSPEND audit=SUSPEND")
+    void changeMemberStatus_suspend_auditSuspend() {
+        IamMembershipDO m = new IamMembershipDO();
+        m.setId(10L); m.setAccountId(1L); m.setUserId(100L); m.setRoleId(2L);
+        m.setStatus("ACTIVE");
+        when(membershipMapper.selectActiveByAccountAndUser(1L, 100L)).thenReturn(m);
+        when(membershipMapper.updateById(any())).thenReturn(1);
+
+        MembershipDto out = service.changeMemberStatus(1L, 100L, "SUSPEND", "violated");
+        assertThat(out.status()).isEqualTo("SUSPEND");
+        ArgumentCaptor<IamMembershipAuditLogDO> cap = ArgumentCaptor.forClass(IamMembershipAuditLogDO.class);
+        verify(auditLogMapper).insert(cap.capture());
+        assertThat(cap.getValue().getAction()).isEqualTo("SUSPEND");
+    }
+
+    @Test
+    @DisplayName("MEMB-013 changeMemberStatus RESUME audit=RESUME")
+    void changeMemberStatus_resume_auditResume() {
+        IamMembershipDO m = new IamMembershipDO();
+        m.setId(10L); m.setAccountId(1L); m.setUserId(100L); m.setRoleId(2L);
+        m.setStatus("SUSPENDED");
+        when(membershipMapper.selectActiveByAccountAndUser(1L, 100L)).thenReturn(m);
+        when(membershipMapper.updateById(any())).thenReturn(1);
+
+        MembershipDto out = service.changeMemberStatus(1L, 100L, "ACTIVE", "ok");
+        assertThat(out.status()).isEqualTo("ACTIVE");
+        ArgumentCaptor<IamMembershipAuditLogDO> cap = ArgumentCaptor.forClass(IamMembershipAuditLogDO.class);
+        verify(auditLogMapper).insert(cap.capture());
+        assertThat(cap.getValue().getAction()).isEqualTo("RESUME");
+    }
+
+    // ============================================================
+    // MEMB-014 removeMember owner → 10609
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-014 removeMember owner → 10609")
+    void removeMember_owner_throws() {
+        IamMembershipDO m = new IamMembershipDO();
+        m.setId(10L); m.setAccountId(1L); m.setUserId(100L); m.setRoleId(2L);
+        m.setStatus("ACTIVE");
+        when(membershipMapper.selectActiveByAccountAndUser(1L, 100L)).thenReturn(m);
+        IamAccountRoleDO role = roleFixture(2L, 1L, "owner", true);
+        when(roleMapper.selectById(2L)).thenReturn(role);
+
+        assertThatThrownBy(() -> service.removeMember(1L, 100L, "test"))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("所有者");
+    }
+
+    @Test
+    @DisplayName("MEMB-014 removeMember legal_person → 10610")
+    void removeMember_legalPerson_throws() {
+        IamMembershipDO m = new IamMembershipDO();
+        m.setId(10L); m.setAccountId(1L); m.setUserId(100L); m.setRoleId(2L);
+        m.setStatus("ACTIVE");
+        when(membershipMapper.selectActiveByAccountAndUser(1L, 100L)).thenReturn(m);
+        IamAccountRoleDO role = roleFixture(2L, 1L, "legal_person", true);
+        when(roleMapper.selectById(2L)).thenReturn(role);
+
+        assertThatThrownBy(() -> service.removeMember(1L, 100L, "test"))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("法人");
+    }
+
+    @Test
+    @DisplayName("MEMB-014 removeMember happy")
+    void removeMember_happy() {
+        IamMembershipDO m = new IamMembershipDO();
+        m.setId(10L); m.setAccountId(1L); m.setUserId(100L); m.setRoleId(2L);
+        m.setStatus("ACTIVE");
+        when(membershipMapper.selectActiveByAccountAndUser(1L, 100L)).thenReturn(m);
+        IamAccountRoleDO role = roleFixture(2L, 1L, "dev", false);
+        when(roleMapper.selectById(2L)).thenReturn(role);
+        when(membershipMapper.updateById(any())).thenReturn(1);
+
+        service.removeMember(1L, 100L, "test");
+        assertThat(m.getStatus()).isEqualTo("REMOVED");
+        verify(auditLogMapper).insert(any());
+    }
+
+    // ============================================================
+    // MEMB-014 leaveAccount happy
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-014 leaveAccount happy")
+    void leaveAccount_happy() {
+        IamMembershipDO m = new IamMembershipDO();
+        m.setId(10L); m.setAccountId(1L); m.setUserId(100L); m.setRoleId(2L);
+        m.setStatus("ACTIVE");
+        when(membershipMapper.selectActiveByAccountAndUser(1L, 100L)).thenReturn(m);
+        when(membershipMapper.updateById(any())).thenReturn(1);
+
+        MembershipDto out = service.leaveAccount(1L, 100L);
+        assertThat(out.status()).isEqualTo("REMOVED");
+        verify(auditLogMapper).insert(any());
+    }
+
+    // ============================================================
+    // MEMB-016 getMembershipTags dict 缺失
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-016 getMembershipTags dict 缺失 → null 字段")
+    void getMembershipTags_dictMissing_returnsNullFields() {
+        IamMembershipTagDO t = new IamMembershipTagDO();
+        t.setTagId(555);
+        when(tagMapper.listByMembershipId(10L)).thenReturn(List.of(t));
+        when(tagDictMapper.listByIds(any())).thenReturn(List.of());
+
+        List<MembershipTagDto> out = service.getMembershipTags(10L);
+        assertThat(out).hasSize(1);
+        assertThat(out.get(0).category()).isNull();
+    }
+
+    @Test
+    @DisplayName("MEMB-016 getMembershipTags 空 → empty list")
+    void getMembershipTags_empty() {
+        when(tagMapper.listByMembershipId(10L)).thenReturn(List.of());
+        assertThat(service.getMembershipTags(10L)).isEmpty();
+    }
+
+    // ============================================================
+    // MEMB-017 setMembershipTags 已有 dict 复用 + 新 dict 默认值
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-017 setMembershipTags membership 不存在 → 10400")
+    void setMembershipTags_notFound_throws() {
+        when(membershipMapper.selectActiveById(99L)).thenReturn(null);
+        assertThatThrownBy(() -> service.setMembershipTags(99L,
+                new SetMembershipTagsRequest(List.of(1), null)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("成员关系");
+    }
+
+    @Test
+    @DisplayName("MEMB-017 setMembershipTags existing dict 复用")
+    void setMembershipTags_existingDict_reuses() {
+        when(membershipMapper.selectActiveById(10L)).thenReturn(new IamMembershipDO());
+        IamMembershipTagDictDO existing = new IamMembershipTagDictDO();
+        existing.setId(201);
+        when(tagDictMapper.selectByCategoryValue("industry", "tech")).thenReturn(existing);
+        when(tagMapper.deleteAllByMembershipId(10L)).thenReturn(1);
+        when(tagMapper.insert(any())).thenReturn(1);
+
+        List<Integer> out = service.setMembershipTags(10L, new SetMembershipTagsRequest(
+                null, List.of(new SetMembershipTagsRequest.TagItem("industry", "tech", "Tech", 1))));
+        assertThat(out).containsExactly(201);
+        verify(tagDictMapper, never()).insert(any());
+    }
+
+    @Test
+    @DisplayName("MEMB-017 setMembershipTags new dict null label/sortOrder defaults")
+    void setMembershipTags_newDict_defaultsApplied() {
+        when(membershipMapper.selectActiveById(10L)).thenReturn(new IamMembershipDO());
+        when(tagDictMapper.selectByCategoryValue(eq("region"), eq("cn"))).thenReturn(null);
+        when(tagDictMapper.insert(any())).thenAnswer(inv -> {
+            IamMembershipTagDictDO d = inv.getArgument(0);
+            d.setId(888);
+            return 1;
+        });
+        when(tagMapper.deleteAllByMembershipId(10L)).thenReturn(1);
+        when(tagMapper.insert(any())).thenReturn(1);
+
+        List<Integer> out = service.setMembershipTags(10L, new SetMembershipTagsRequest(
+                null, List.of(new SetMembershipTagsRequest.TagItem("region", "cn", null, null))));
+        assertThat(out).containsExactly(888);
+        ArgumentCaptor<IamMembershipTagDictDO> cap = ArgumentCaptor.forClass(IamMembershipTagDictDO.class);
+        verify(tagDictMapper).insert(cap.capture());
+        assertThat(cap.getValue().getLabel()).isEqualTo("cn");
+        assertThat(cap.getValue().getSortOrder()).isEqualTo(0);
+    }
+
+    // ============================================================
+    // MEMB-005 invite 多个错误分支
+    // ============================================================
+    @Test
+    @DisplayName("MEMB-005 invite 用户不存在 → 10400")
+    void invite_userNotFound_throws() {
+        when(accountMapper.selectActiveById(1L)).thenReturn(new IamAccountDO());
+        when(userMapper.selectById(99L)).thenReturn(null);
+        assertThatThrownBy(() -> service.invite(1L, new InviteMemberRequest(99L, 2L, null)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("用户");
+    }
+
+    @Test
+    @DisplayName("MEMB-005 invite role 不存在 → 10400")
+    void invite_roleNotFound_throws() {
+        when(accountMapper.selectActiveById(1L)).thenReturn(new IamAccountDO());
+        when(userMapper.selectById(100L)).thenReturn(new IamUserDO());
+        when(roleMapper.selectById(99L)).thenReturn(null);
+        assertThatThrownBy(() -> service.invite(1L, new InviteMemberRequest(100L, 99L, null)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("角色");
+    }
+
+    @Test
+    @DisplayName("MEMB-005 invite 用户已激活该角色 → 10401")
+    void invite_alreadyActive_throws() {
+        when(accountMapper.selectActiveById(1L)).thenReturn(new IamAccountDO());
+        when(userMapper.selectById(100L)).thenReturn(new IamUserDO());
+        IamAccountRoleDO role = roleFixture(2L, 1L, "dev", false);
+        when(roleMapper.selectById(2L)).thenReturn(role);
+        when(membershipMapper.countActiveByAccountUserRole(1L, 100L, 2L)).thenReturn(1L);
+        assertThatThrownBy(() -> service.invite(1L, new InviteMemberRequest(100L, 2L, null)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("已激活");
+    }
+
+    @Test
+    @DisplayName("MEMB-005 invite happy writesPendingAndAudit")
+    void invite_happy_writesPendingAndAudit() {
+        when(accountMapper.selectActiveById(1L)).thenReturn(new IamAccountDO());
+        when(userMapper.selectById(100L)).thenReturn(new IamUserDO());
+        IamAccountRoleDO role = roleFixture(2L, 1L, "dev", false);
+        when(roleMapper.selectById(2L)).thenReturn(role);
+        when(membershipMapper.countActiveByAccountUserRole(1L, 100L, 2L)).thenReturn(0L);
+        when(membershipMapper.selectCount(any())).thenReturn(0L);
+        when(membershipMapper.insert(any())).thenReturn(1);
+
+        InvitationDto out = service.invite(1L, new InviteMemberRequest(100L, 2L, null));
+        assertThat(out.roleName()).isEqualTo("dev");
+        verify(auditLogMapper).insert(any());
+    }
 }

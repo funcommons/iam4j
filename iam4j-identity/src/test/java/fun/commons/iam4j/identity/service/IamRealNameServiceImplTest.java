@@ -522,4 +522,310 @@ class IamRealNameServiceImplTest {
                 .isInstanceOf(IamBizException.class)
                 .hasMessageContaining("变更");
     }
+
+    @Test
+    @DisplayName("REAL-012 rejectChange accountId 不匹配 → 10400")
+    void real_012_accountMismatch_throws() {
+        IamAccountRealNameChangeLogDO row = new IamAccountRealNameChangeLogDO();
+        row.setId(1L);
+        row.setAccountId(200L);
+        row.setApprovalStatus("PENDING");
+        when(changeLogMapper.selectById(1L)).thenReturn(row);
+        assertThatThrownBy(() -> service.rejectChange("999", "1",
+                new RejectChangeRequest("no"), 999L))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("变更");
+    }
+
+    @Test
+    @DisplayName("REAL-012 rejectChange 非 PENDING → 10402")
+    void real_012_notPending_throws() {
+        IamAccountRealNameChangeLogDO row = new IamAccountRealNameChangeLogDO();
+        row.setId(1L);
+        row.setAccountId(200L);
+        row.setApprovalStatus("APPROVED");
+        when(changeLogMapper.selectById(1L)).thenReturn(row);
+        assertThatThrownBy(() -> service.rejectChange("200", "1",
+                new RejectChangeRequest("no"), 999L))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("非 PENDING");
+    }
+
+    // ============================================================
+    // REAL-007 applyChange LEGAL_PERSON 分支：新法人未实名 → 10605
+    // ============================================================
+    @Test
+    @DisplayName("REAL-007 applyChange LEGAL_PERSON 新法人未实名 → 10605")
+    void real_007_legalPersonNotVerified_throws() {
+        IamAccountRealNameDO current = new IamAccountRealNameDO();
+        current.setAccountId(200L);
+        current.setVersion(1);
+        when(accountRealNameMapper.selectCurrentByAccountId(200L)).thenReturn(current);
+        when(changeLogMapper.countPendingByAccountId(200L)).thenReturn(0L);
+        when(userRealNameMapper.selectById(300L)).thenReturn(null);
+
+        assertThatThrownBy(() -> service.applyChange("200",
+                new ApplyChangeRequest("LEGAL_PERSON", Map.of("legal_person_user_id", 300), null, null)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("未实名");
+    }
+
+    @Test
+    @DisplayName("REAL-007 applyChange LEGAL_PERSON 新法人已实名 happy")
+    void real_007_legalPersonVerified_happy() {
+        IamAccountRealNameDO current = new IamAccountRealNameDO();
+        current.setAccountId(200L);
+        current.setVersion(1);
+        when(accountRealNameMapper.selectCurrentByAccountId(200L)).thenReturn(current);
+        when(changeLogMapper.countPendingByAccountId(200L)).thenReturn(0L);
+        when(userRealNameMapper.selectById(300L)).thenReturn(new IamUserRealNameDO());
+        when(changeLogMapper.insert(any())).thenReturn(1);
+
+        AccountRealNameChangeDto out = service.applyChange("200",
+                new ApplyChangeRequest("LEGAL_PERSON", Map.of("legal_person_user_id", 300), null, null));
+        assertThat(out.changeType()).isEqualTo("LEGAL_PERSON");
+        assertThat(out.approvalStatus()).isEqualTo("PENDING");
+    }
+
+    @Test
+    @DisplayName("REAL-007 applyChange CREDIT_NO 冲突 → 10601")
+    void real_007_creditNoConflict_throws() {
+        IamAccountRealNameDO current = new IamAccountRealNameDO();
+        current.setAccountId(200L);
+        current.setVersion(1);
+        when(accountRealNameMapper.selectCurrentByAccountId(200L)).thenReturn(current);
+        when(changeLogMapper.countPendingByAccountId(200L)).thenReturn(0L);
+        when(accountRealNameMapper.countCurrentByCreditNoHash(any())).thenReturn(1);
+
+        assertThatThrownBy(() -> service.applyChange("200",
+                new ApplyChangeRequest("CREDIT_NO", Map.of("credit_no", "91110000XXXX"), null, null)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("证件号");
+    }
+
+    @Test
+    @DisplayName("REAL-007 applyChange CREDIT_NO 无冲突 happy")
+    void real_007_creditNoNoConflict_happy() {
+        IamAccountRealNameDO current = new IamAccountRealNameDO();
+        current.setAccountId(200L);
+        current.setVersion(1);
+        when(accountRealNameMapper.selectCurrentByAccountId(200L)).thenReturn(current);
+        when(changeLogMapper.countPendingByAccountId(200L)).thenReturn(0L);
+        when(accountRealNameMapper.countCurrentByCreditNoHash(any())).thenReturn(null);
+        when(changeLogMapper.insert(any())).thenReturn(1);
+
+        AccountRealNameChangeDto out = service.applyChange("200",
+                new ApplyChangeRequest("CREDIT_NO", Map.of("credit_no", "91110000XXXX"), null, null));
+        assertThat(out.changeType()).isEqualTo("CREDIT_NO");
+    }
+
+    @Test
+    @DisplayName("REAL-007 applyChange reason null → 默认空字符串")
+    void real_007_reasonNull_defaultEmpty() {
+        IamAccountRealNameDO current = new IamAccountRealNameDO();
+        current.setAccountId(200L);
+        current.setVersion(1);
+        when(accountRealNameMapper.selectCurrentByAccountId(200L)).thenReturn(current);
+        when(changeLogMapper.countPendingByAccountId(200L)).thenReturn(0L);
+        when(changeLogMapper.insert(any())).thenReturn(1);
+
+        AccountRealNameChangeDto out = service.applyChange("200",
+                new ApplyChangeRequest("BUSINESS_SCOPE", Map.of("business_scope", "IT"), null, null));
+        ArgumentCaptor<IamAccountRealNameChangeLogDO> cap = ArgumentCaptor.forClass(IamAccountRealNameChangeLogDO.class);
+        verify(changeLogMapper).insert(cap.capture());
+        assertThat(cap.getValue().getReason()).isEqualTo("");
+    }
+
+    // ============================================================
+    // REAL-011 approveChange BUSINESS_SCOPE 分支
+    // ============================================================
+    @Test
+    @DisplayName("REAL-011 approveChange BUSINESS_SCOPE happy")
+    void real_011_approve_businessScope_happy() {
+        IamAccountRealNameDO current = new IamAccountRealNameDO();
+        current.setAccountId(200L);
+        current.setVersion(1);
+        current.setIsCurrent(true);
+        when(accountRealNameMapper.selectCurrentByAccountId(200L)).thenReturn(current);
+        when(accountRealNameMapper.listVersionsByAccountId(200L)).thenReturn(List.of(current));
+        when(accountRealNameMapper.setAllNotCurrent(200L)).thenReturn(1);
+        when(accountRealNameMapper.insert(any())).thenReturn(1);
+        when(accountRealNameLogMapper.insert(any())).thenReturn(1);
+        when(changeLogMapper.updateById(any())).thenReturn(1);
+
+        IamAccountRealNameChangeLogDO row = new IamAccountRealNameChangeLogDO();
+        row.setId(5L);
+        row.setAccountId(200L);
+        row.setChangeType("BUSINESS_SCOPE");
+        row.setApprovalStatus("PENDING");
+        row.setAfterValue("{\"business_scope\":\"IT\"}");
+        when(changeLogMapper.selectById(5L)).thenReturn(row);
+
+        AccountRealNameChangeDto out = service.approveChange("200", "5",
+                new ApproveChangeRequest("note"), 999L);
+
+        ArgumentCaptor<IamAccountRealNameDO> cap = ArgumentCaptor.forClass(IamAccountRealNameDO.class);
+        verify(accountRealNameMapper).insert(cap.capture());
+        assertThat(cap.getValue().getBusinessScope()).isEqualTo("IT");
+        assertThat(cap.getValue().getVersion()).isEqualTo(2);
+        assertThat(out.approvalStatus()).isEqualTo("APPROVED");
+    }
+
+    @Test
+    @DisplayName("REAL-011 approveChange LEGAL_PERSON happy")
+    void real_011_approve_legalPerson_happy() {
+        IamAccountRealNameDO current = new IamAccountRealNameDO();
+        current.setAccountId(200L);
+        current.setVersion(1);
+        current.setIsCurrent(true);
+        current.setLegalPersonUserId(100L);
+        when(accountRealNameMapper.selectCurrentByAccountId(200L)).thenReturn(current);
+        when(accountRealNameMapper.listVersionsByAccountId(200L)).thenReturn(List.of(current));
+        when(accountRealNameMapper.setAllNotCurrent(200L)).thenReturn(1);
+        when(accountRealNameMapper.insert(any())).thenReturn(1);
+        when(accountRealNameLogMapper.insert(any())).thenReturn(1);
+        when(changeLogMapper.updateById(any())).thenReturn(1);
+
+        IamAccountRealNameChangeLogDO row = new IamAccountRealNameChangeLogDO();
+        row.setId(5L);
+        row.setAccountId(200L);
+        row.setChangeType("LEGAL_PERSON");
+        row.setApprovalStatus("PENDING");
+        row.setAfterValue("{\"legal_person_user_id\":300}");
+        when(changeLogMapper.selectById(5L)).thenReturn(row);
+
+        service.approveChange("200", "5", new ApproveChangeRequest(null), 999L);
+
+        ArgumentCaptor<IamAccountRealNameDO> cap = ArgumentCaptor.forClass(IamAccountRealNameDO.class);
+        verify(accountRealNameMapper).insert(cap.capture());
+        assertThat(cap.getValue().getLegalPersonUserId()).isEqualTo(300L);
+    }
+
+    @Test
+    @DisplayName("REAL-011 approveChange CREDIT_NO happy")
+    void real_011_approve_creditNo_happy() {
+        IamAccountRealNameDO current = new IamAccountRealNameDO();
+        current.setAccountId(200L);
+        current.setVersion(1);
+        current.setIsCurrent(true);
+        when(accountRealNameMapper.selectCurrentByAccountId(200L)).thenReturn(current);
+        when(accountRealNameMapper.listVersionsByAccountId(200L)).thenReturn(List.of(current));
+        when(accountRealNameMapper.setAllNotCurrent(200L)).thenReturn(1);
+        when(accountRealNameMapper.insert(any())).thenReturn(1);
+        when(accountRealNameLogMapper.insert(any())).thenReturn(1);
+        when(changeLogMapper.updateById(any())).thenReturn(1);
+
+        IamAccountRealNameChangeLogDO row = new IamAccountRealNameChangeLogDO();
+        row.setId(5L);
+        row.setAccountId(200L);
+        row.setChangeType("CREDIT_NO");
+        row.setApprovalStatus("PENDING");
+        row.setAfterValue("{\"credit_no\":\"91110000ABCD\"}");
+        when(changeLogMapper.selectById(5L)).thenReturn(row);
+
+        service.approveChange("200", "5", new ApproveChangeRequest(null), 999L);
+
+        ArgumentCaptor<IamAccountRealNameDO> cap = ArgumentCaptor.forClass(IamAccountRealNameDO.class);
+        verify(accountRealNameMapper).insert(cap.capture());
+        assertThat(cap.getValue().getCreditNoHash()).isNotBlank();
+        assertThat(cap.getValue().getCreditNoEncrypted()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("REAL-011 approveChange accountId 不匹配 → 10400")
+    void real_011_approve_accountMismatch_throws() {
+        IamAccountRealNameChangeLogDO row = new IamAccountRealNameChangeLogDO();
+        row.setId(5L);
+        row.setAccountId(200L);
+        row.setApprovalStatus("PENDING");
+        when(changeLogMapper.selectById(5L)).thenReturn(row);
+        assertThatThrownBy(() -> service.approveChange("999", "5",
+                new ApproveChangeRequest(null), 999L))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("变更");
+    }
+
+    @Test
+    @DisplayName("REAL-011 approveChange 当前企业实名不存在 → 10400")
+    void real_011_approve_currentRealNameNotFound_throws() {
+        IamAccountRealNameChangeLogDO row = new IamAccountRealNameChangeLogDO();
+        row.setId(5L);
+        row.setAccountId(200L);
+        row.setApprovalStatus("PENDING");
+        when(changeLogMapper.selectById(5L)).thenReturn(row);
+        when(accountRealNameMapper.selectCurrentByAccountId(200L)).thenReturn(null);
+
+        assertThatThrownBy(() -> service.approveChange("200", "5",
+                new ApproveChangeRequest(null), 999L))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("企业实名");
+    }
+
+    // ============================================================
+    // REAL-010 confirmChange 非 PENDING → 10402
+    // ============================================================
+    @Test
+    @DisplayName("REAL-010 confirmChange 非 PENDING → 10402")
+    void real_010_notPending_throws() {
+        IamAccountRealNameChangeLogDO row = new IamAccountRealNameChangeLogDO();
+        row.setId(1L);
+        row.setAccountId(200L);
+        row.setApprovalStatus("APPROVED");
+        when(changeLogMapper.selectById(1L)).thenReturn(row);
+        assertThatThrownBy(() -> service.confirmChange("200", "1",
+                new ConfirmChangeRequest("OWNER", true)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("非 PENDING");
+    }
+
+    // ============================================================
+    // REAL-005 getEnterpriseRealName 指定 version 分支
+    // ============================================================
+    @Test
+    @DisplayName("REAL-005 getEnterpriseRealName 指定 version 返回")
+    void real_005_byVersion_happy() {
+        IamAccountRealNameDO row = new IamAccountRealNameDO();
+        row.setAccountId(200L);
+        row.setVersion(3);
+        row.setFullName("OldCo");
+        when(accountRealNameMapper.selectByAccountIdAndVersion(200L, 3)).thenReturn(row);
+
+        AccountRealNameDto out = service.getEnterpriseRealName("200", 3);
+        assertThat(out.fullName()).isEqualTo("OldCo");
+        assertThat(out.version()).isEqualTo(3);
+    }
+
+    // ============================================================
+    // REAL-009 getChange accountId 不匹配 → 10400
+    // ============================================================
+    @Test
+    @DisplayName("REAL-009 getChange accountId 不匹配 → 10400")
+    void real_009_accountMismatch_throws() {
+        IamAccountRealNameChangeLogDO row = new IamAccountRealNameChangeLogDO();
+        row.setId(1L);
+        row.setAccountId(200L);
+        when(changeLogMapper.selectById(1L)).thenReturn(row);
+        assertThatThrownBy(() -> service.getChange("999", "1"))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("变更");
+    }
+
+    // ============================================================
+    // REAL-004 submitEnterpriseRealName credit_no 冲突 → 10601
+    // ============================================================
+    @Test
+    @DisplayName("REAL-004 submitEnterpriseRealName credit_no 已存在 → 10601")
+    void real_004_creditNoConflict_throws() {
+        IamAccountDO account = new IamAccountDO();
+        account.setId(200L);
+        account.setType("ENTERPRISE");
+        when(accountMapper.selectActiveById(200L)).thenReturn(account);
+        when(userRealNameMapper.selectById(100L)).thenReturn(new IamUserRealNameDO());
+        when(accountRealNameMapper.countCurrentByCreditNoHash(any())).thenReturn(1);
+
+        assertThatThrownBy(() -> service.submitEnterpriseRealName("200",
+                new SubmitEnterpriseRealNameRequest(100L, "91110000XXXX", "X", null)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("证件号");
+    }
 }

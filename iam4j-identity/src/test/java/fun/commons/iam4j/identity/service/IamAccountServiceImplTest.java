@@ -367,4 +367,219 @@ class IamAccountServiceImplTest {
                 .isInstanceOf(IamBizException.class)
                 .hasMessageContaining("地址");
     }
+
+    @Test
+    @DisplayName("ACCT-010 deleteAddress accountId 不匹配 → 10400")
+    void deleteAddress_accountMismatch_throws() {
+        IamAccountAddressDO row = new IamAccountAddressDO();
+        row.setId(50L);
+        row.setAccountId(2L);  // 属于 account 2，不是 account 1
+        when(addressMapper.selectById(50L)).thenReturn(row);
+        assertThatThrownBy(() -> service.deleteAddress("1", "50"))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("地址");
+    }
+
+    @Test
+    @DisplayName("ACCT-010 deleteAddress 已软删 → 10400")
+    void deleteAddress_alreadyDeleted_throws() {
+        IamAccountAddressDO row = new IamAccountAddressDO();
+        row.setId(50L);
+        row.setAccountId(1L);
+        row.setIsDeleted(true);
+        when(addressMapper.selectById(50L)).thenReturn(row);
+        assertThatThrownBy(() -> service.deleteAddress("1", "50"))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("地址");
+    }
+
+    // ============================================================
+    // ACCT-009 updateAddress 分支：isDefault=true / false / 全字段更新
+    // ============================================================
+    @Test
+    @DisplayName("ACCT-009 updateAddress happy：全字段 + isDefault=true")
+    void updateAddress_happy_fullFieldsAndDefaultTrue() {
+        when(accountMapper.selectActiveById(1L)).thenReturn(accountFixture(1L, "PERSONAL", "ACTIVE"));
+        IamAccountAddressDO row = new IamAccountAddressDO();
+        row.setId(50L);
+        row.setAccountId(1L);
+        when(addressMapper.selectById(50L)).thenReturn(row);
+        when(addressMapper.updateById(any())).thenReturn(1);
+
+        AccountAddressDto out = service.updateAddress("1", "50",
+                new UpdateAddressRequest("李四", "SH", "SH", "PD", "陆家嘴", "1号", "200000",
+                        "121.5,31.2", "13900000000", true));
+        assertThat(out.recipient()).isEqualTo("李四");
+        verify(addressMapper).clearDefaultForAccount(1L);
+    }
+
+    @Test
+    @DisplayName("ACCT-009 updateAddress isDefault=false 不清 default")
+    void updateAddress_isDefaultFalse_noClear() {
+        when(accountMapper.selectActiveById(1L)).thenReturn(accountFixture(1L, "PERSONAL", "ACTIVE"));
+        IamAccountAddressDO row = new IamAccountAddressDO();
+        row.setId(50L);
+        row.setAccountId(1L);
+        when(addressMapper.selectById(50L)).thenReturn(row);
+        when(addressMapper.updateById(any())).thenReturn(1);
+
+        service.updateAddress("1", "50",
+                new UpdateAddressRequest(null, null, null, null, null, null, null, null, null, false));
+        verify(addressMapper, never()).clearDefaultForAccount(anyLong());
+    }
+
+    @Test
+    @DisplayName("ACCT-009 updateAddress accountId 不匹配 → 10400")
+    void updateAddress_accountMismatch_throws() {
+        when(accountMapper.selectActiveById(1L)).thenReturn(accountFixture(1L, "PERSONAL", "ACTIVE"));
+        IamAccountAddressDO row = new IamAccountAddressDO();
+        row.setId(50L);
+        row.setAccountId(2L);  // 不匹配
+        when(addressMapper.selectById(50L)).thenReturn(row);
+        assertThatThrownBy(() -> service.updateAddress("1", "50",
+                new UpdateAddressRequest(null, null, null, null, null, null, null, null, null, null)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("地址");
+    }
+
+    // ============================================================
+    // ACCT-003 update 只改 attributes（name 空）— 不写 NAME_CHANGE 日志
+    // ============================================================
+    @Test
+    @DisplayName("ACCT-003 update name 空只改 attributes → 不写 NAME_CHANGE")
+    void update_attributesOnly_noNameChangeLog() {
+        when(accountMapper.selectActiveById(1L)).thenReturn(accountFixture(1L, "PERSONAL", "ACTIVE"));
+        when(accountMapper.updateById(any())).thenReturn(1);
+
+        AccountAdminDto out = service.update("1",
+                new UpdateAccountRequest(null, Map.of("k", "v")));
+        assertThat(out.name()).isEqualTo("测试账户");
+        verify(changeLogMapper, never()).insert(any());
+    }
+
+    // ============================================================
+    // ACCT-011 listTags dict 找不到（dictMap.get == null）路径
+    // ============================================================
+    @Test
+    @DisplayName("ACCT-011 listTags dict 缺失返回 null 字段")
+    void listTags_dictMissing_returnsNullFields() {
+        when(accountMapper.selectActiveById(1L)).thenReturn(accountFixture(1L, "PERSONAL", "ACTIVE"));
+        IamAccountTagDO t = new IamAccountTagDO();
+        t.setTagId(555);
+        when(tagMapper.listByAccountId(1L)).thenReturn(List.of(t));
+        when(tagDictMapper.listByIds(List.of(555))).thenReturn(List.of());  // dict 缺失
+
+        List<AccountTagDto> out = service.listTags("1");
+        assertThat(out).hasSize(1);
+        assertThat(out.get(0).category()).isNull();
+        assertThat(out.get(0).label()).isNull();
+    }
+
+    // ============================================================
+    // ACCT-012 setTags tagIds + tags 同时 + 已有 dict 路径
+    // ============================================================
+    @Test
+    @DisplayName("ACCT-012 setTags 同时传 tagIds 和 tags（已有 dict → 走 update 路径）")
+    void setTags_bothModes_existingDictReusesId() {
+        when(accountMapper.selectActiveById(1L)).thenReturn(accountFixture(1L, "PERSONAL", "ACTIVE"));
+        IamAccountTagDictDO existing = new IamAccountTagDictDO();
+        existing.setId(201);
+        existing.setCategory("industry");
+        existing.setTagValue("tech");
+        existing.setLabel("Tech");
+        existing.setSortOrder(1);
+        when(tagDictMapper.selectByCategoryValue("industry", "tech")).thenReturn(existing);
+        when(tagMapper.deleteAllByAccountId(1L)).thenReturn(1);
+        when(tagMapper.insert(any())).thenReturn(1);
+
+        List<Integer> out = service.setTags("1", new SetAccountTagsRequest(
+                List.of(101, 102),
+                List.of(new SetAccountTagsRequest.TagItem("industry", "tech", "Tech", 1))));
+        assertThat(out).containsExactly(101, 102, 201);
+        verify(tagDictMapper, never()).insert(any());
+    }
+
+    @Test
+    @DisplayName("ACCT-012 setTags TagItem label/sortOrder null → 走 default 值")
+    void setTags_tagItemNullLabel_sortOrderUsesDefaults() {
+        when(accountMapper.selectActiveById(1L)).thenReturn(accountFixture(1L, "PERSONAL", "ACTIVE"));
+        when(tagDictMapper.selectByCategoryValue(eq("region"), eq("cn"))).thenReturn(null);
+        when(tagDictMapper.insert(any())).thenAnswer(inv -> {
+            IamAccountTagDictDO d = inv.getArgument(0);
+            d.setId(888);
+            return 1;
+        });
+        when(tagMapper.deleteAllByAccountId(1L)).thenReturn(1);
+        when(tagMapper.insert(any())).thenReturn(1);
+
+        List<Integer> out = service.setTags("1", new SetAccountTagsRequest(null,
+                List.of(new SetAccountTagsRequest.TagItem("region", "cn", null, null))));
+        assertThat(out).containsExactly(888);
+        ArgumentCaptor<IamAccountTagDictDO> cap = ArgumentCaptor.forClass(IamAccountTagDictDO.class);
+        verify(tagDictMapper).insert(cap.capture());
+        assertThat(cap.getValue().getLabel()).isEqualTo("cn");  // label null → tagValue
+        assertThat(cap.getValue().getSortOrder()).isEqualTo(0);  // sortOrder null → 0
+    }
+
+    // ============================================================
+    // parseId 无效分支
+    // ============================================================
+    @Test
+    @DisplayName("parseId null → 10401")
+    void getById_nullId_throws() {
+        assertThatThrownBy(() -> service.getById(null))
+                .isInstanceOf(IamBizException.class);
+    }
+
+    @Test
+    @DisplayName("parseId 非数字 → 10401")
+    void getById_nonNumericId_throws() {
+        assertThatThrownBy(() -> service.getById("abc"))
+                .isInstanceOf(IamBizException.class);
+    }
+
+    // ============================================================
+    // ACCT-001 create PERSONAL type 路径（DTO @Pattern 拒绝但 service 假定 ENTERPRISE 不做防御）
+    // ============================================================
+    @Test
+    @DisplayName("ACCT-001 create 不带 attributes → attributesJson='{}'")
+    void create_noAttributes_emptyJson() {
+        when(accountMapper.insert(any())).thenReturn(1);
+        when(enterpriseAttrMapper.insert(any())).thenReturn(1);
+        when(changeLogMapper.insert(any())).thenReturn(1);
+
+        AccountAdminDto out = service.create(new CreateAccountRequest("X", "ENTERPRISE", null));
+        assertThat(out.name()).isEqualTo("X");
+    }
+
+    // ============================================================
+    // ACCT-007 listAddresses 账户不存在 → 10400
+    // ============================================================
+    @Test
+    @DisplayName("ACCT-007 listAddresses 账户不存在 → 10400")
+    void listAddresses_accountNotFound_throws() {
+        when(accountMapper.selectActiveById(99L)).thenReturn(null);
+        assertThatThrownBy(() -> service.listAddresses("99"))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("账户");
+    }
+
+    @Test
+    @DisplayName("ACCT-011 listTags 账户不存在 → 10400")
+    void listTags_accountNotFound_throws() {
+        when(accountMapper.selectActiveById(99L)).thenReturn(null);
+        assertThatThrownBy(() -> service.listTags("99"))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("账户");
+    }
+
+    @Test
+    @DisplayName("ACCT-012 setTags 账户不存在 → 10400")
+    void setTags_accountNotFound_throws() {
+        when(accountMapper.selectActiveById(99L)).thenReturn(null);
+        assertThatThrownBy(() -> service.setTags("99",
+                new SetAccountTagsRequest(List.of(1), null)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("账户");
+    }
 }

@@ -19,6 +19,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
+import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
@@ -455,5 +456,346 @@ class IamUserServiceImplTest {
         RealNameStatusDto out = service.getRealNameStatus("1000");
         assertThat(out.isVerified()).isTrue();
         assertThat(out.idType()).isEqualTo("ID_CARD");
+    }
+
+    // ============================================================
+    // USER-004 bindPhone isPrimary=true 分支 + 重复手机号
+    // ============================================================
+    @Test
+    void bindPhone_isPrimaryTrue_clearsOldPrimary() {
+        when(userMapper.selectById(1000L)).thenReturn(userFixture(1000L, 2000L));
+        when(phoneMapper.countByPhoneHash(anyString())).thenReturn(0L);
+        when(phoneMapper.insert(any())).thenReturn(1);
+        // 旧 primary 存在 → 走 updateById 分支
+        IamUserPhoneDO oldPrimary = new IamUserPhoneDO();
+        oldPrimary.setId(8000L); oldPrimary.setUserId(1000L);
+        oldPrimary.setIsPrimary(true);
+        when(phoneMapper.listByUserId(1000L)).thenReturn(List.of(oldPrimary));
+
+        UserPhoneDto out = service.bindPhone("1000",
+                new BindPhoneRequest("13900000000", true));
+        assertThat(out.isPrimary()).isTrue();
+        // 旧 primary 应被 update（isPrimary=false）
+        verify(phoneMapper).updateById(oldPrimary);
+        assertThat(oldPrimary.getIsPrimary()).isFalse();
+    }
+
+    @Test
+    void bindPhone_isPrimaryFalse_noClear() {
+        when(userMapper.selectById(1000L)).thenReturn(userFixture(1000L, 2000L));
+        when(phoneMapper.countByPhoneHash(anyString())).thenReturn(0L);
+        when(phoneMapper.insert(any())).thenReturn(1);
+
+        service.bindPhone("1000", new BindPhoneRequest("13900000000", false));
+        verify(phoneMapper, never()).delete(any());
+    }
+
+    @Test
+    void bindPhone_duplicatePhone_throws() {
+        when(userMapper.selectById(1000L)).thenReturn(userFixture(1000L, 2000L));
+        when(phoneMapper.countByPhoneHash(anyString())).thenReturn(1L);
+        assertThatThrownBy(() -> service.bindPhone("1000",
+                new BindPhoneRequest("13900000000", false)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("手机号");
+    }
+
+    // ============================================================
+    // USER-005 unbindPhone mismatch
+    // ============================================================
+    @Test
+    void unbindPhone_notFound_throws() {
+        when(phoneMapper.selectActiveById(9000L)).thenReturn(null);
+        assertThatThrownBy(() -> service.unbindPhone("1000", "9000"))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("手机绑定");
+    }
+
+    @Test
+    void unbindPhone_userMismatch_throws() {
+        IamUserPhoneDO phone = new IamUserPhoneDO();
+        phone.setId(9000L); phone.setUserId(2000L);
+        when(phoneMapper.selectActiveById(9000L)).thenReturn(phone);
+        assertThatThrownBy(() -> service.unbindPhone("1000", "9000"))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("手机绑定");
+    }
+
+    // ============================================================
+    // USER-006 bindEmail + USER-007 unbindEmail
+    // ============================================================
+    @Test
+    void bindEmail_duplicate_throws() {
+        when(userMapper.selectById(1000L)).thenReturn(userFixture(1000L, 2000L));
+        when(emailMapper.selectCount(any())).thenReturn(1L);
+        assertThatThrownBy(() -> service.bindEmail("1000",
+                new BindEmailRequest("a@b.com", false)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("邮箱");
+    }
+
+    @Test
+    void bindEmail_isPrimaryTrue_clearsOldPrimary() {
+        when(userMapper.selectById(1000L)).thenReturn(userFixture(1000L, 2000L));
+        when(emailMapper.selectCount(any())).thenReturn(0L);
+        when(emailMapper.insert(any())).thenReturn(1);
+        // 旧 primary 存在 → 走 updateById 分支
+        IamUserEmailDO oldPrimary = new IamUserEmailDO();
+        oldPrimary.setId(8001L); oldPrimary.setUserId(1000L);
+        oldPrimary.setIsPrimary(true);
+        when(emailMapper.listByUserId(1000L)).thenReturn(List.of(oldPrimary));
+
+        UserEmailDto out = service.bindEmail("1000",
+                new BindEmailRequest("a@b.com", true));
+        assertThat(out.isPrimary()).isTrue();
+        verify(emailMapper).updateById(oldPrimary);
+        assertThat(oldPrimary.getIsPrimary()).isFalse();
+    }
+
+    @Test
+    void unbindEmail_userMismatch_throws() {
+        IamUserEmailDO email = new IamUserEmailDO();
+        email.setId(9001L); email.setUserId(2000L);
+        when(emailMapper.selectActiveById(9001L)).thenReturn(email);
+        assertThatThrownBy(() -> service.unbindEmail("1000", "9001"))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("邮箱绑定");
+    }
+
+    // ============================================================
+    // USER-009 bindThirdParty platform 下线 / 超限
+    // ============================================================
+    @Test
+    void bindThirdParty_platformNotFound_throws() {
+        when(userMapper.selectById(1000L)).thenReturn(userFixture(1000L, 2000L));
+        when(platformMapper.selectActiveByType("WECHAT")).thenReturn(null);
+        assertThatThrownBy(() -> service.bindThirdParty("1000",
+                new BindThirdPartyRequest("WECHAT", "openid", null, null, null, null)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("下架");
+    }
+
+    @Test
+    void bindThirdParty_overLimit_throws() {
+        when(userMapper.selectById(1000L)).thenReturn(userFixture(1000L, 2000L));
+        IamPlatformDO platform = new IamPlatformDO();
+        platform.setId(5L);
+        platform.setPlatformName("微信");
+        platform.setBindCountLimit(1);
+        when(platformMapper.selectActiveByType("WECHAT")).thenReturn(platform);
+        when(bindMapper.countByUserAndPlatform(1000L, 5L)).thenReturn(1L);
+
+        assertThatThrownBy(() -> service.bindThirdParty("1000",
+                new BindThirdPartyRequest("WECHAT", "openid", null, null, null, null)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("绑定数");
+    }
+
+    @Test
+    void bindThirdParty_happy_nullOptionalFieldsDefaulted() {
+        when(userMapper.selectById(1000L)).thenReturn(userFixture(1000L, 2000L));
+        IamPlatformDO platform = new IamPlatformDO();
+        platform.setId(5L);
+        platform.setPlatformType("WECHAT");
+        platform.setPlatformName("微信");
+        platform.setBindCountLimit(3);
+        when(platformMapper.selectActiveByType("WECHAT")).thenReturn(platform);
+        when(platformMapper.selectById(5L)).thenReturn(platform);
+        when(bindMapper.countByUserAndPlatform(1000L, 5L)).thenReturn(0L);
+        when(bindMapper.insert(any())).thenReturn(1);
+
+        UserThirdPartyBindDto out = service.bindThirdParty("1000",
+                new BindThirdPartyRequest("WECHAT", "openid", null, null, null, null));
+        assertThat(out.platform().type()).isEqualTo("WECHAT");
+        verify(bindMapper).insert(any());
+    }
+
+    @Test
+    void unbindThirdParty_mismatch_throws() {
+        IamUserThirdPartyBindDO bind = new IamUserThirdPartyBindDO();
+        bind.setId(7000L); bind.setUserId(2000L);
+        when(bindMapper.selectById(7000L)).thenReturn(bind);
+        assertThatThrownBy(() -> service.unbindThirdParty("1000", "7000"))
+                .isInstanceOf(IamBizException.class);
+    }
+
+    // ============================================================
+    // USER-012 setTags 已有 dict 路径
+    // ============================================================
+    @Test
+    void setTags_existingDict_reusesDictId() {
+        when(userMapper.selectById(1000L)).thenReturn(userFixture(1000L, 2000L));
+        when(tagMapper.deleteAllByUserId(anyLong())).thenReturn(1);
+        IamUserTagDictDO dict = new IamUserTagDictDO();
+        dict.setId(555);
+        dict.setCategory("industry");
+        dict.setTagValue("tech");
+        when(tagDictMapper.selectOne(any())).thenReturn(dict);
+
+        service.setTags("1000", new SetUserTagsRequest(
+                List.of(new SetUserTagsRequest.Item("industry", "tech"))));
+        verify(tagDictMapper, never()).insert(any());
+        verify(tagMapper).insert(any());
+    }
+
+    @Test
+    void setTags_newDict_insertsDict() {
+        when(userMapper.selectById(1000L)).thenReturn(userFixture(1000L, 2000L));
+        when(tagMapper.deleteAllByUserId(anyLong())).thenReturn(1);
+        when(tagDictMapper.selectOne(any())).thenReturn(null);
+        when(tagDictMapper.insert(any())).thenAnswer(inv -> {
+            IamUserTagDictDO d = inv.getArgument(0);
+            d.setId(888);
+            return 1;
+        });
+
+        service.setTags("1000", new SetUserTagsRequest(
+                List.of(new SetUserTagsRequest.Item("region", "cn"))));
+        ArgumentCaptor<IamUserTagDictDO> cap = ArgumentCaptor.forClass(IamUserTagDictDO.class);
+        verify(tagDictMapper).insert(cap.capture());
+        assertThat(cap.getValue().getLabel()).isEqualTo("cn");
+        assertThat(cap.getValue().getSortOrder()).isEqualTo(0);
+    }
+
+    // ============================================================
+    // USER-013 deleteTag 格式错误 / dict 不存在 / happy
+    // ============================================================
+    @Test
+    void deleteTag_noColon_throws() {
+        assertThatThrownBy(() -> service.deleteTag("1000", "industry"))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("标签");
+    }
+
+    @Test
+    void deleteTag_dictNotFound_noop() {
+        when(tagDictMapper.selectOne(any())).thenReturn(null);
+        service.deleteTag("1000", "industry:tech");
+        verify(tagMapper, never()).delete(any());
+    }
+
+    @Test
+    void deleteTag_happy_deletesUserTag() {
+        IamUserTagDictDO dict = new IamUserTagDictDO();
+        dict.setId(555);
+        when(tagDictMapper.selectOne(any())).thenReturn(dict);
+        service.deleteTag("1000", "industry:tech");
+        verify(tagMapper).delete(any());
+    }
+
+    // ============================================================
+    // USER-014 listAccounts 含 defaultAccount
+    // ============================================================
+    @Test
+    void listAccounts_withDefaultFlag() {
+        IamUserDO u = userFixture(1000L, 2000L);
+        when(userMapper.selectById(1000L)).thenReturn(u);
+        IamAccountDO a = new IamAccountDO();
+        a.setId(2000L); a.setType("PERSONAL"); a.setName("user"); a.setStatus("ACTIVE");
+        when(accountMapper.listActiveByUserId(1000L)).thenReturn(List.of(a));
+
+        List<UserAccountDto> out = service.listAccounts("1000");
+        assertThat(out).hasSize(1);
+        assertThat(out.get(0).defaultAccount()).isTrue();
+    }
+
+    // ============================================================
+    // USER-015 getDefaultAccount null/0/notFound
+    // ============================================================
+    @Test
+    void getDefaultAccount_nullDefault_throws() {
+        IamUserDO u = userFixture(1000L, 0L);
+        when(userMapper.selectById(1000L)).thenReturn(u);
+        assertThatThrownBy(() -> service.getDefaultAccount("1000"))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("默认账户");
+    }
+
+    @Test
+    void getDefaultAccount_accountNotFound_throws() {
+        IamUserDO u = userFixture(1000L, 2000L);
+        when(userMapper.selectById(1000L)).thenReturn(u);
+        when(accountMapper.selectActiveById(2000L)).thenReturn(null);
+        assertThatThrownBy(() -> service.getDefaultAccount("1000"))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("默认账户");
+    }
+
+    // ============================================================
+    // USER-016 setDefaultAccount account 不存在
+    // ============================================================
+    @Test
+    void setDefaultAccount_accountNotFound_throws() {
+        when(userMapper.selectById(1000L)).thenReturn(userFixture(1000L, 0L));
+        when(accountMapper.selectActiveById(2000L)).thenReturn(null);
+        assertThatThrownBy(() -> service.setDefaultAccount("1000",
+                new SetDefaultAccountRequest("2000")))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("账户");
+    }
+
+    // ============================================================
+    // USER-017 changeStatus 分支
+    // ============================================================
+    @Test
+    void changeStatus_freeze_setsFrozenStatus() {
+        when(userMapper.selectById(1000L)).thenReturn(userFixture(1000L, 0L));
+        when(userMapper.updateById(any())).thenReturn(1);
+        service.changeStatus("1000", new ChangeUserStatusRequest("FREEZE", null));
+        ArgumentCaptor<IamUserDO> cap = ArgumentCaptor.forClass(IamUserDO.class);
+        verify(userMapper).updateById(cap.capture());
+        assertThat(cap.getValue().getStatus()).isEqualTo("FROZEN");
+    }
+
+    @Test
+    void changeStatus_unfreeze_setsActive() {
+        when(userMapper.selectById(1000L)).thenReturn(userFixture(1000L, 0L));
+        when(userMapper.updateById(any())).thenReturn(1);
+        service.changeStatus("1000", new ChangeUserStatusRequest("UNFREEZE", null));
+        ArgumentCaptor<IamUserDO> cap = ArgumentCaptor.forClass(IamUserDO.class);
+        verify(userMapper).updateById(cap.capture());
+        assertThat(cap.getValue().getStatus()).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void changeStatus_cancel_setsCancelledStatus() {
+        when(userMapper.selectById(1000L)).thenReturn(userFixture(1000L, 0L));
+        when(userMapper.updateById(any())).thenReturn(1);
+        service.changeStatus("1000", new ChangeUserStatusRequest("CANCEL", null));
+        ArgumentCaptor<IamUserDO> cap = ArgumentCaptor.forClass(IamUserDO.class);
+        verify(userMapper).updateById(cap.capture());
+        assertThat(cap.getValue().getStatus()).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void changeStatus_invalidAction_throws() {
+        when(userMapper.selectById(1000L)).thenReturn(userFixture(1000L, 0L));
+        assertThatThrownBy(() -> service.changeStatus("1000",
+                new ChangeUserStatusRequest("INVALID", null)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("action");
+    }
+
+    // ============================================================
+    // USER-018 merge 分支
+    // ============================================================
+    @Test
+    void merge_sameUser_throws() {
+        assertThatThrownBy(() -> service.merge(
+                new MergeUsersRequest("1000", "1000", "SKIP", null)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("同一用户");
+    }
+
+    @Test
+    void merge_sourceCancelled_throws() {
+        IamUserDO source = userFixture(1000L, 0L);
+        source.setStatus("CANCELLED");
+        when(userMapper.selectById(1000L)).thenReturn(source);
+        when(userMapper.selectById(2000L)).thenReturn(userFixture(2000L, 0L));
+        assertThatThrownBy(() -> service.merge(
+                new MergeUsersRequest("1000", "2000", "SKIP", null)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("已注销");
     }
 }
