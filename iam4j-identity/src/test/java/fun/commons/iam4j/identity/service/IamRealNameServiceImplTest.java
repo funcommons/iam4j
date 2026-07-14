@@ -401,4 +401,125 @@ class IamRealNameServiceImplTest {
                 .isInstanceOf(IamBizException.class)
                 .hasMessageContaining("变更");
     }
+
+    // ============================================================
+    // REAL-009 getChange happy
+    // ============================================================
+    @Test
+    @DisplayName("REAL-009 getChange happy 返回 DTO")
+    void real_009_happy() {
+        IamAccountRealNameChangeLogDO row = new IamAccountRealNameChangeLogDO();
+        row.setId(1L);
+        row.setAccountId(200L);
+        row.setChangeType("FULL_NAME");
+        row.setApprovalStatus("PENDING");
+        row.setAfterValue("{\"full_name\":\"NewCo\"}");
+        row.setOperatorId(100L);
+        when(changeLogMapper.selectById(1L)).thenReturn(row);
+
+        AccountRealNameChangeDto out = service.getChange("200", "1");
+        assertThat(out.changeType()).isEqualTo("FULL_NAME");
+        assertThat(out.approvalStatus()).isEqualTo("PENDING");
+    }
+
+    // ============================================================
+    // REAL-003 listPersonalRealNameLogs
+    // ============================================================
+    @Test
+    @DisplayName("REAL-003 listPersonalRealNameLogs 分页返回")
+    void real_003_listLogs_happy() {
+        IamUserRealNameLogDO log = new IamUserRealNameLogDO();
+        log.setId(1L);
+        log.setUserId(100L);
+        log.setProcessData("{\"id_type\":\"ID_CARD\"}");
+        when(userRealNameLogMapper.selectPageByUserId(any(), eq(100L)))
+                .thenReturn(new Page<IamUserRealNameLogDO>(1, 20).setRecords(List.of(log)));
+
+        com.baomidou.mybatisplus.core.metadata.IPage<UserRealNameLogDto> out =
+                service.listPersonalRealNameLogs("100", 1, 20);
+        assertThat(out.getRecords()).hasSize(1);
+    }
+
+    // ============================================================
+    // REAL-006 listEnterpriseRealNameLogs
+    // ============================================================
+    @Test
+    @DisplayName("REAL-006 listEnterpriseRealNameLogs 分页返回")
+    void real_006_listLogs_happy() {
+        IamAccountRealNameLogDO log = new IamAccountRealNameLogDO();
+        log.setId(1L);
+        log.setAccountId(200L);
+        log.setProcessData("{\"full_name\":\"TestCo\"}");
+        when(accountRealNameLogMapper.selectPageByAccountId(any(), eq(200L), eq(null)))
+                .thenReturn(new Page<IamAccountRealNameLogDO>(1, 20).setRecords(List.of(log)));
+
+        com.baomidou.mybatisplus.core.metadata.IPage<AccountRealNameLogDto> out =
+                service.listEnterpriseRealNameLogs("200", null, 1, 20);
+        assertThat(out.getRecords()).hasSize(1);
+    }
+
+    // ============================================================
+    // REAL-010 confirmChange 不存在 → 10400
+    // ============================================================
+    @Test
+    @DisplayName("REAL-010 confirmChange 不存在 → 10400")
+    void real_010_notFound_throws() {
+        when(changeLogMapper.selectById(999L)).thenReturn(null);
+        assertThatThrownBy(() -> service.confirmChange("200", "999",
+                new ConfirmChangeRequest("OWNER", true)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("变更");
+    }
+
+    // ============================================================
+    // REAL-011 approveChange 变更单不存在 → 10400
+    // ============================================================
+    @Test
+    @DisplayName("REAL-011 approveChange 变更单不存在 → 10400")
+    void real_011_changeNotFound_throws() {
+        when(changeLogMapper.selectById(999L)).thenReturn(null);
+        assertThatThrownBy(() -> service.approveChange("200", "999",
+                new ApproveChangeRequest("ok"), 999L))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("变更");
+    }
+
+    // ============================================================
+    // REAL-004 submitEnterpriseRealName 账户不存在 → 10400
+    // ============================================================
+    @Test
+    @DisplayName("REAL-004 submitEnterpriseRealName 账户不存在 → 10400")
+    void real_004_accountNotFound_throws() {
+        when(accountMapper.selectActiveById(999L)).thenReturn(null);
+        assertThatThrownBy(() -> service.submitEnterpriseRealName("999",
+                new SubmitEnterpriseRealNameRequest(100L, "91110000XXXX", "X", null)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("账户");
+    }
+
+    // ============================================================
+    // REAL-007 applyChange 账户不存在 → 10400
+    // ============================================================
+    @Test
+    @DisplayName("REAL-007 applyChange 账户不存在 → 10400")
+    void real_007_accountNotFound_throws() {
+        when(accountRealNameMapper.selectCurrentByAccountId(999L)).thenReturn(null);
+        assertThatThrownBy(() -> service.applyChange("999",
+                new ApplyChangeRequest("FULL_NAME", Map.of("full_name", "NewCo"), null, null)))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("企业实名");
+    }
+
+    // ============================================================
+    // REAL-012 rejectChange 变更单不存在 → 10400
+    // ============================================================
+    @Test
+    @DisplayName("REAL-012 rejectChange 变更单不存在 → 10400")
+    void real_012_notFound_throws() {
+        when(changeLogMapper.selectById(999L)).thenReturn(null);
+        assertThatThrownBy(() -> service.rejectChange("200", "999",
+                new RejectChangeRequest("no"), 999L))
+                .isInstanceOf(IamBizException.class)
+                .hasMessageContaining("变更");
+    }
 }
