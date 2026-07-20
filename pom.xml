@@ -45,7 +45,7 @@
         <spring-boot.version>3.2.5</spring-boot.version>
 
         <!-- framework4j (JitPack, 版本号强制带 v 前缀: vX.Y.Z) -->
-        <framework4j.version>v1.1.2</framework4j.version>
+        <framework4j.version>v1.2.1</framework4j.version>
 
         <!-- Persistence -->
         <mybatis-plus.version>3.5.5</mybatis-plus.version>
