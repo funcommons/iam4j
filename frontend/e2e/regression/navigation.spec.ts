@@ -23,12 +23,12 @@ test.describe('路由守卫 — 未登录重定向', () => {
 })
 
 test.describe('登录页 — 表单可用', () => {
-  test('登录页表单元素（密钥 + 角色 + 提交）', async ({ page }) => {
+  test('登录页表单元素（密钥 + 提交；v1.5 起无自报角色下拉）', async ({ page }) => {
     await page.goto('/login')
     await page.waitForLoadState('networkidle')
     await expect(page.getByTestId('login-key')).toBeVisible()
-    await expect(page.getByTestId('login-role').first()).toBeVisible()
     await expect(page.getByTestId('login-submit')).toBeVisible()
+    await expect(page.getByTestId('login-role')).toHaveCount(0)
   })
 
   test('密钥必填校验（空提交不跳转）', async ({ page }) => {

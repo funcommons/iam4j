@@ -21,7 +21,10 @@ export interface LoginResultVO {
   access_token: string
   expires_in: number | string
   token_type: string
+  /** 服务端固定角色集（请求体不再接受自报 roles） */
   roles: string[]
+  /** 操作员显示名（来自 iami_operator 凭证记录） */
+  operator_name?: string
 }
 
 // ============ 用户域 ============

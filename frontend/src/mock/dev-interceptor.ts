@@ -73,13 +73,35 @@ function pickMockResponse(config: MockConfig): unknown | undefined {
   const body = (typeof config.data === 'string' ? safeParse(config.data) : config.data) as Record<string, any> | null
   const params = config.params ?? {}
 
-  // 操作员登录: 任意 operator_key 都成功
+  // 操作员登录: 任意 operator_key 都成功（角色固定为 mock 全量集 — 对齐服务端固定角色语义）
   if (method === 'post' && url.endsWith('/api/v1/auth/login')) {
     return {
       access_token: MOCK_ACCESS,
       expires_in: 7200,
       token_type: 'Bearer',
-      roles: body?.roles?.length ? body.roles : MOCK_ROLES,
+      roles: MOCK_ROLES,
+      operator_name: 'mock-admin',
+    }
+  }
+
+  // ---- 控制台统计（Dashboard 图表）----
+  if (method === 'get' && url === '/api/v1/stats/console') {
+    const daily = Array.from({ length: 30 }, (_, i) => {
+      const d = new Date()
+      d.setDate(d.getDate() - (29 - i))
+      return { date: d.toISOString().slice(0, 10), count: Math.floor(Math.random() * 4) }
+    })
+    return {
+      totals: {
+        users: users.size,
+        accounts: accounts.size,
+        memberships: members.length,
+        pending_real_name_changes: realNameChanges.filter((c) => c.status === 'PENDING').length,
+        pending_invitations: members.filter((m) => m.status === 'PENDING').length,
+      },
+      users_created_daily: daily,
+      account_type_distribution: [{ type: 'PERSONAL', count: 3 }, { type: 'ENTERPRISE', count: 1 }],
+      top_accounts_by_members: [{ account_id: '1001', name: '示例企业账户', member_count: members.length }],
     }
   }
 

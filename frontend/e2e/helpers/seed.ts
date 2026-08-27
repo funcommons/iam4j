@@ -46,13 +46,16 @@ export async function waitForBackend(timeoutMs = 60_000): Promise<void> {
   throw new Error(`backend not healthy after ${timeoutMs}ms: ${BASE_BE}`)
 }
 
-/** 操作员登录拿 token（失败抛错，e2e 直接失败暴露环境问题） */
-export async function login(request?: APIRequestContext, roles: string[] = ['SUPER_ADMIN']): Promise<SeedContext> {
+/**
+ * 操作员登录拿 token（失败抛错，e2e 直接失败暴露环境问题）。
+ * v1.5 后角色由服务端凭证固定（请求体 roles 已被后端忽略），不再传参。
+ */
+export async function login(request?: APIRequestContext): Promise<SeedContext> {
   await waitForBackend()
   const resp = await fetch(`${BASE_BE}/v1/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ operator_key: OPERATOR_KEY, roles }),
+    body: JSON.stringify({ operator_key: OPERATOR_KEY }),
   })
   const env = (await resp.json()) as { code: number; message: string; data?: { access_token: string; roles: string[] } }
   if (env.code !== 0 || !env.data) {
@@ -66,7 +69,7 @@ export async function ensureToken(_request: APIRequestContext): Promise<{ token:
   if (SHARED_TOKEN && SHARED_EXPIRES_AT && Date.now() < SHARED_EXPIRES_AT - 60_000) {
     return { token: SHARED_TOKEN!, roles: SHARED_ROLES }
   }
-  const ctx = await login(undefined, ['SUPER_ADMIN'])
+  const ctx = await login(undefined)
   SHARED_TOKEN = ctx.token
   SHARED_ROLES = ctx.roles
   SHARED_EXPIRES_AT = Date.now() + 2 * 60 * 60 * 1000

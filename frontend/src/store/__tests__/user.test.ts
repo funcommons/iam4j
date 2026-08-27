@@ -17,26 +17,29 @@ describe('useUserStore — iam4j 操作员会话', () => {
     loginMock.mockReset()
   })
 
-  it('登录成功: token + roles 持久化, userInfo 本地合成', async () => {
+  it('登录成功: token + roles(服务端固定) + operator_name 持久化, userInfo 本地合成', async () => {
     loginMock.mockResolvedValue({
       access_token: 'tok-1',
       expires_in: 7200,
       token_type: 'Bearer',
       roles: ['PLATFORM_ADMIN'],
+      operator_name: 'alice',
     })
 
     const store = useUserStore()
-    await store.login({ operator_key: 'k', roles: ['PLATFORM_ADMIN'] })
+    await store.login({ operator_key: 'k' })
 
     expect(store.accessToken).toBe('tok-1')
     expect(store.roles).toEqual(['PLATFORM_ADMIN'])
     expect(store.userInfo?.ops).toBe(true)
     expect(store.userInfo?.id).toBe('0')
+    expect(store.userInfo?.name).toBe('alice')
     expect(localStorage.getItem('iam4j:access_token')).toBe('tok-1')
     expect(JSON.parse(localStorage.getItem('iam4j:roles')!)).toEqual(['PLATFORM_ADMIN'])
+    expect(localStorage.getItem('iam4j:operator_name')).toBe('alice')
   })
 
-  it('roles 数组缺省/异常时兜底为空且不崩', async () => {
+  it('登录响应缺 operator_name → 显示名兜底, roles 缺省兜底为空且不崩', async () => {
     loginMock.mockResolvedValue({
       access_token: 'tok-2',
       expires_in: 7200,
@@ -48,6 +51,7 @@ describe('useUserStore — iam4j 操作员会话', () => {
     await store.login({ operator_key: 'k' })
     expect(store.roles).toEqual([])
     expect(store.accessToken).toBe('tok-2')
+    expect(store.userInfo?.name).toBe('控制台操作员')
   })
 
   it('can(): SUPER_ADMIN 全通, 其余按角色匹配', () => {
@@ -66,7 +70,7 @@ describe('useUserStore — iam4j 操作员会话', () => {
     expect(store.can('PLATFORM_ADMIN')).toBe(false)
   })
 
-  it('clearAuth: 清内存态 + localStorage', async () => {
+  it('clearAuth: 清内存态 + localStorage（含 operator_name）', async () => {
     loginMock.mockResolvedValue({
       access_token: 'tok-3',
       expires_in: 7200,

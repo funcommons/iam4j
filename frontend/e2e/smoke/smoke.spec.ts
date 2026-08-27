@@ -21,20 +21,23 @@ test.describe('iam4j 冒烟 — 登录 → 五域页面 → 登出', () => {
 
   test('3) 正确登录 → 工作台显示角色标签；五域页面全部可达渲染', async ({ page }) => {
     // 种子：登录 + 建账户/用户（详情页与实名页用）
-    const ctx = await api.login(['SUPER_ADMIN', 'PLATFORM_ADMIN', 'ACCOUNT_ADMIN'])
+    const ctx = await api.login()
     const accountId = await api.createAccount(ctx, `E2E_${Date.now() % 1_000_000}`)
     const { userId } = await api.createUser(ctx, `e2e_user_${Date.now() % 100000}`)
     // 新账户无成员（账户/成员解耦）— 邀请种子用户以验证成员 Tab 数据流
     await api.inviteFirstMember(ctx, accountId, userId)
 
-    // UI 登录（默认角色 PLATFORM_ADMIN）
+    // UI 登录（角色由服务端凭证固定 — console-admin 为全量角色，首个 SUPER_ADMIN）
     await page.goto('/login')
     await page.getByTestId('login-key').fill(OPERATOR_KEY)
     await page.getByTestId('login-submit').click()
 
     // 工作台
     await expect(page.getByTestId('dashboard-page')).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByTestId('role-tag').first()).toContainText('PLATFORM_ADMIN')
+    await expect(page.getByTestId('role-tag').first()).toContainText('SUPER_ADMIN')
+
+    // 数据概览图表（GET /v1/stats/console 契约回归 — echarts canvas 渲染）
+    await expect(page.locator('[data-testid="dash-charts"] canvas').first()).toBeVisible({ timeout: 15_000 })
 
     // 用户域：按 id 查询（手机号脱敏回归）
     await page.goto('/console/app/users')
@@ -105,7 +108,7 @@ test.describe('iam4j 冒烟 — 登录 → 五域页面 → 登出', () => {
   })
 
   test('5) 用户冻结/解冻 UI 闭环（FREEZE/UNFREEZE 枚举回归）', async ({ page }) => {
-    const ctx = await api.login(['PLATFORM_ADMIN'])
+    const ctx = await api.login()
     const { userId } = await api.createUser(ctx, `freeze_${Date.now() % 100000}`)
 
     await page.goto('/login')
@@ -129,15 +132,13 @@ test.describe('iam4j 冒烟 — 写路径契约闭环（账户详情域）', () 
   async function login(page: import('@playwright/test').Page) {
     await page.goto('/login')
     await page.getByTestId('login-key').fill(OPERATOR_KEY)
-    // 单会话覆盖全部写权限（账户/地址/导入分别要求 PLATFORM_ADMIN/ACCOUNT_ADMIN）
-    await page.getByTestId('login-role').first().click()
-    await page.getByRole('option', { name: /超级管理员|SUPER_ADMIN/ }).click()
+    // 单会话覆盖全部写权限：角色由服务端凭证固定为全量集
     await page.getByTestId('login-submit').click()
     await expect(page.getByTestId('dashboard-page')).toBeVisible({ timeout: 15_000 })
   }
 
   test('6) 账户启停（status: ACTIVE/FROZEN 契约）+ 地址新增（recipient 契约）', async ({ page }) => {
-    const ctx = await api.login(['SUPER_ADMIN', 'PLATFORM_ADMIN'])
+    const ctx = await api.login()
     const accountId = await api.createAccount(ctx, `E2E_ACCT_${Date.now() % 1_000_000}`)
     await login(page)
 
@@ -165,7 +166,7 @@ test.describe('iam4j 冒烟 — 写路径契约闭环（账户详情域）', () 
   })
 
   test('7) 成员批量导入（members/phone 契约）+ 平台审计抽屉（platformId 契约）', async ({ page }) => {
-    const ctx = await api.login(['SUPER_ADMIN', 'PLATFORM_ADMIN', 'ACCOUNT_ADMIN'])
+    const ctx = await api.login()
     const accountId = await api.createAccount(ctx, `E2E_IMP_${Date.now() % 1_000_000}`)
     const { phone } = await api.createUser(ctx, `imp_${Date.now() % 100000}`)
     // 先建一个角色供导入使用
@@ -192,7 +193,7 @@ test.describe('iam4j 冒烟 — 写路径契约闭环（账户详情域）', () 
   })
 
   test('8) 角色编辑（display_name 契约）+ 标签设置（tagIds 契约）+ 邀请记录抽屉', async ({ page }) => {
-    const ctx = await api.login(['SUPER_ADMIN'])
+    const ctx = await api.login()
     const accountId = await api.createAccount(ctx, `E2E_RT_${Date.now() % 1_000_000}`)
     const { userId } = await api.createUser(ctx, `rt_${Date.now() % 100000}`)
     await api.inviteFirstMember(ctx, accountId, userId)

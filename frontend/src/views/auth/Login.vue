@@ -24,16 +24,6 @@
             />
           </el-form-item>
 
-          <el-form-item class="fc-form-item" prop="role">
-            <FcSelect
-              v-model="form.role"
-              data-testid="login-role"
-              :options="roleOptions"
-              :placeholder="t('auth.role-placeholder')"
-              size="large"
-            />
-          </el-form-item>
-
           <div v-if="mockEnabled" class="mock-hint">
             <i class="ri-information-line" />
             <span>{{ t('auth.mock-hint') }}</span>
@@ -65,10 +55,10 @@
 import { ref, reactive, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { FcButton, FcSelect } from '@/components/sdk'
+import { FcButton } from '@/components/sdk'
 import type { FormInstance, FormRules } from 'element-plus'
 import { Key } from '@element-plus/icons-vue'
-import { useUserStore, OPERATOR_ROLES } from '@/store/user'
+import { useUserStore } from '@/store/user'
 import { useOemStore } from '@/store/oem'
 import { ApiError } from '@/api/errorCodes'
 
@@ -104,14 +94,7 @@ const mockEnabled = ref(
 
 const form = reactive({
   operatorKey: '',
-  role: 'PLATFORM_ADMIN' as string,
 })
-
-const roleOptions = computed(() => [
-  { label: t('auth.role.PLATFORM_ADMIN'), value: 'PLATFORM_ADMIN' },
-  { label: t('auth.role.ACCOUNT_ADMIN'), value: 'ACCOUNT_ADMIN' },
-  { label: t('auth.role.SUPER_ADMIN'), value: 'SUPER_ADMIN' },
-])
 
 const rules: FormRules = {
   operatorKey: [
@@ -126,16 +109,13 @@ async function handleLogin() {
   } catch {
     return
   }
-  if (!(OPERATOR_ROLES as readonly string[]).includes(form.role)) {
-    errorMsg.value = t('auth.role-placeholder')
-    return
-  }
 
   loading.value = true
   errorMsg.value = ''
   try {
-    // 密钥只在登录成功后进入会话态；失败不落任何存储
-    await userStore.login({ operator_key: form.operatorKey, roles: [form.role] })
+    // 密钥只在登录成功后进入会话态；失败不落任何存储。
+    // 角色由服务端凭证记录固定（P0 安全语义），前端不自报。
+    await userStore.login({ operator_key: form.operatorKey })
     const redirect = (route.query.redirect as string) || '/console/app/dashboard'
     router.replace(redirect)
   } catch (e) {

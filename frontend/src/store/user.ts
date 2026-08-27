@@ -7,13 +7,14 @@ import { login as loginApi, type LoginPayload } from '@/api/auth'
  * iam4j 控制台操作员会话。
  *
  * 与账密站点不同点:
- *  - 凭据是 operator_key（运维下发的操作员密钥），无手机号/密码
+ *  - 凭据是 per-operator key（iami_operator 凭证，服务端固定角色集），无手机号/密码
  *  - 后端只发 access token（WEB 策略），无 refresh 端点 → 到期由 401 拦截器清态重登
- *  - 无 /users/me 端点 → userInfo 由登录响应本地合成（uid=0 操作员 + roles）
+ *  - 无 /users/me 端点 → userInfo 由登录响应本地合成（操作员名 + 服务端返回的 roles）
  */
 
 const ACCESS_TOKEN_KEY = 'iam4j:access_token'
 const ROLES_KEY = 'iam4j:roles'
+const OPERATOR_NAME_KEY = 'iam4j:operator_name'
 
 function readJsonArray(key: string): string[] {
   try {
@@ -22,6 +23,14 @@ function readJsonArray(key: string): string[] {
     return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : []
   } catch {
     return []
+  }
+}
+
+function readOperatorName(): string {
+  try {
+    return localStorage.getItem(OPERATOR_NAME_KEY) || ''
+  } catch {
+    return ''
   }
 }
 
@@ -55,12 +64,13 @@ export const useUserStore = defineStore('user', () => {
     return required.some((r) => roles.value.includes(r))
   }
 
-  function persistSession(token: string, sessionRoles: string[]) {
+  function persistSession(token: string, sessionRoles: string[], operatorName?: string) {
     accessToken.value = token
     roles.value = sessionRoles
     try {
       localStorage.setItem(ACCESS_TOKEN_KEY, token)
       localStorage.setItem(ROLES_KEY, JSON.stringify(sessionRoles))
+      if (operatorName) localStorage.setItem(OPERATOR_NAME_KEY, operatorName)
     } catch { /* localStorage 不可用, 内存态兜底 */ }
   }
 
@@ -71,12 +81,13 @@ export const useUserStore = defineStore('user', () => {
     try {
       localStorage.removeItem(ACCESS_TOKEN_KEY)
       localStorage.removeItem(ROLES_KEY)
+      localStorage.removeItem(OPERATOR_NAME_KEY)
     } catch { /* noop */ }
   }
 
   /**
    * AppLayout 挂载时调用。无 /users/me 端点：
-   * 有 token 时从本地 roles 合成操作员信息，保持布局层调用约定不变。
+   * 有 token 时从本地 roles 合成操作员信息（名字来自上次登录持久化的凭证记录），保持布局层调用约定不变。
    */
   function fetchUserInfo() {
     if (!accessToken.value) return
@@ -84,7 +95,7 @@ export const useUserStore = defineStore('user', () => {
     try {
       userInfo.value = {
         id: '0',
-        name: '控制台操作员',
+        name: readOperatorName() || '控制台操作员',
         avatar: '',
         roles: [...roles.value],
         ops: true,
@@ -113,12 +124,13 @@ export const useUserStore = defineStore('user', () => {
   /** 操作员登录（POST /v1/auth/login；10204 密钥无效等由调用方 catch） */
   async function login(payload: LoginPayload) {
     const result = await loginApi(payload)
-    // 后端 SNAKE_CASE: access_token / roles
+    // 后端 SNAKE_CASE: access_token / roles / operator_name — 角色由服务端固定
     const sessionRoles = Array.isArray(result?.roles) ? result.roles : []
-    persistSession(result?.access_token ?? '', sessionRoles)
+    const operatorName = result?.operator_name ?? ''
+    persistSession(result?.access_token ?? '', sessionRoles, operatorName)
     userInfo.value = {
       id: '0',
-      name: '控制台操作员',
+      name: operatorName || '控制台操作员',
       avatar: '',
       roles: sessionRoles,
       ops: true,
