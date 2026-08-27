@@ -18,7 +18,7 @@
 |------|------|--------|---------|
 | v1.0.0 | 2026-07-09 | 架构组 | 初始版本，覆盖用户/账户/成员/实名/三方平台全量接口 |
 | v1.1.0 | 2026-07-11 | 架构组 | 补全 71 API 详细契约到 §10（每 API 9 字段：路径/方法/请求/响应/错误码/鉴权/限流/幂等/审计） |
-| v1.5.0 | 2026-08-27 | 架构组 | 新增 §3.7 认证/统计/审计域（AUTH-001/STAT-001/AUDIT-001）；AUTH-001 升级为操作员凭证体系（**Breaking**：请求体 roles 失效，响应新增 operator_name）；MEMB-021 增加 updatedSince 增量游标 |
+| v1.5.0 | 2026-08-27 | 架构组 | 新增 §3.7 认证/统计/审计域（AUTH-001/STAT-001/AUDIT-001）；AUTH-001 升级为操作员凭证体系（**Breaking**：请求体 roles 失效，响应新增 operator_name）；MEMB-021 增加 updatedSince 增量游标；平台接入凭证 PLAT-008~011（V8 `iami_platform_credential`，secret 仅签发/轮换返回一次） |
 
 ---
 
@@ -236,6 +236,10 @@ User ──1:N── Phone
 | 63 | API-PLAT-005 | /v1/admin/third-party-platforms/{platform_id} | PATCH | 更新平台 | Admin S2S | 运营后台 |
 | 64 | API-PLAT-006 | /v1/admin/third-party-platforms/{platform_id}/status | PATCH | 上架/下架 | Admin S2S | 运营后台 |
 | 65 | API-PLAT-007 | /v1/admin/third-party-platforms/{platform_id}/audit-logs | GET | 审计日志 | Admin S2S | 运营后台 |
+| 75 | API-PLAT-008 | /v1/admin/third-party-platforms/{platform_id}/credentials | GET | 接入凭证列表（不含 secret） | Admin S2S | 运营后台 |
+| 76 | API-PLAT-009 | /v1/admin/third-party-platforms/{platform_id}/credentials | POST | 签发凭证（已有 ACTIVE 抛 10402；明文 secret 仅此返回一次） | Admin S2S | 运营后台 |
+| 77 | API-PLAT-010 | /v1/admin/third-party-platforms/credentials/{credential_id}/rotate | POST | 轮换（吊销旧 + 新签，rotated_from_id 链） | Admin S2S | 运营后台 |
+| 78 | API-PLAT-011 | /v1/admin/third-party-platforms/credentials/{credential_id}/revoke | POST | 吊销（重复吊销抛 10402） | Admin S2S | 运营后台 |
 
 ### 3.6 P0 业务增强域（6 个）
 
@@ -256,7 +260,7 @@ User ──1:N── Phone
 | 73 | API-STAT-001 | /v1/stats/console | GET | 控制台聚合统计（totals + 30 天增长 + 类型分布 + 成员 Top5） | WEB anyRole SUPER_ADMIN/PLATFORM_ADMIN | 运营后台 |
 | 74 | API-AUDIT-001 | /v1/audit/logs | GET | 统一审计查询（账户/实名/成员/平台/控制台五源 UNION） | WEB anyRole SUPER_ADMIN/PLATFORM_ADMIN | 运营后台 |
 
-**总计：74 个接口**
+**总计：78 个接口**
 
 ---
 

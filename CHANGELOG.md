@@ -2,6 +2,24 @@
 
 格式参考 Keep a Changelog；版本号独立于 framework4j（后端框架基线见各条目）。
 
+## [v1.5.1] - 2026-08-27
+
+第三批优化（平台接入凭证 + token 会话收口）。
+
+### 新增
+
+- 平台接入凭证治理（P1-3）：V8 迁移 `iami_platform_credential`（access_key/scope 白名单/回调域名白名单，secret 只存 SHA-256）；签发/轮换/吊销 API（PLAT-008~011，`@Auditable` hash 链审计归因）；一平台同时仅一张 ACTIVE（部分唯一索引），轮换留 rotated_from_id 链；Platforms 页凭证抽屉——签发表单、一次性 secret 展示+复制、轮换/吊销二次确认
+- 敏感操作二次确认（P2-4 前端侧）：用户冻结/解冻、账户启停、实名变更审批通过 增加 ElMessageBox 确认
+
+### 变更
+
+- **P2-4**：控制台 WEB token TTL 7200s → **1800s**（可用 `IAM4J_WEB_TOKEN_TTL` 覆盖）；无 refresh 端点不变，401 由前端拦截清态重登
+- e2e：smoke 4 扩展凭证签发→轮换→REVOKED 闭环；smoke 5/6 适配确认框；审计抽屉断言限定 open 态
+
+### 质量
+
+- 后端 404 用例全绿（identity 329 + app 集成 75，迁移表数守卫 26→27）；前端 verify 361/361；Playwright 回归 63/63
+
 ## [v1.5.0] - 2026-08-27
 
 竞品对标后的第一、二批优化落地（详见 `documents/竞品对比与优化建议.md` 与 `documents/测试报告.md`）。framework4j 基线 v1.4.1 → **v1.4.2**。
@@ -32,6 +50,6 @@
 - 测试基线：后端 399（identity 324 + app 集成 75）、前端 361、Playwright 回归 63/63（smoke 扩至 8 例：服务端角色、图表 canvas、审计页遍历、导入预览断言）
 - 已知修复：MyBatis `<script>` 内裸 `<>` 解析失败；UNION Map 行 TIMESTAMPTZ 的 Timestamp 形态适配；迁移表数守卫 25→26
 
-### 未实施（第三批，待人工确认）
+### 未实施（待人工确认 / 业务拍板）
 
-- Outbox/Webhook 变更事件外发、平台接入凭证治理、token 会话收口、注销用户 PII 留存策略
+- Outbox/Webhook 变更事件外发（P1-1）、注销用户 PII 留存策略（P2-3，需业务定留存天数）

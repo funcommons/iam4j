@@ -117,13 +117,13 @@ class ScaffoldContextTest {
         void flywayHasAppliedSchema() {
             JdbcTemplate jdbc = new JdbcTemplate(ds);
             String schema = env.getProperty("IAM4J_TEST_DB_SCHEMA", "iam4j_test");
-            // 26 张 iami_*（含 V3 membership_audit_log + V7 operator 操作员凭证表）
+            // 27 张 iami_*（含 V3 membership_audit_log + V7 operator + V8 platform_credential）
             // + 1 张 audit_log（V4，framework4j-audit，不是 iami_ 前缀）
             Integer tableCount = jdbc.queryForObject(
                     "SELECT count(*) FROM information_schema.tables " +
                     "WHERE table_schema = ? AND table_name LIKE 'iami_%'",
                     Integer.class, schema);
-            assertThat(tableCount).isEqualTo(26);
+            assertThat(tableCount).isEqualTo(27);
         }
 
         @Test
