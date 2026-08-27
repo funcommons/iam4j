@@ -6,6 +6,7 @@ export { default as FcTagGroup } from './FcTagGroup.vue'
 export { default as FcAvatar } from './FcAvatar.vue'
 export { default as FcImage } from './FcImage.vue'
 export { default as FcIcon } from './FcIcon.vue'
+export { default as FcCopyable } from './FcCopyable.vue'
 
 export type { FcSectionCardProps } from './FcSectionCard.vue'
 export type { FcEmptyProps } from './FcEmpty.vue'

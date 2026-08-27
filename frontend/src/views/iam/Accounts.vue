@@ -32,7 +32,7 @@
       <template v-if="data">
         <el-descriptions :column="isMobile ? 1 : 2" border data-testid="accounts-detail">
           <el-descriptions-item label="account_id">
-            <code class="cell-id">{{ data.account_id }}</code>
+            <FcCopyable :value="data.account_id" />
           </el-descriptions-item>
           <el-descriptions-item :label="t('iam.accounts-name')">{{ data.name }}</el-descriptions-item>
           <el-descriptions-item :label="t('iam.accounts-type')">
@@ -42,7 +42,7 @@
             <FcTag :color="data.status === 'ACTIVE' ? 'success' : 'warning'" size="sm">{{ data.status }}</FcTag>
           </el-descriptions-item>
           <el-descriptions-item v-if="data.owner_user_id" :label="t('iam.accounts-owner')">
-            <code class="cell-id">{{ data.owner_user_id }}</code>
+            <FcCopyable :value="data.owner_user_id" />
           </el-descriptions-item>
           <el-descriptions-item v-if="data.created_at" :label="t('iam.accounts-created-at')">
             {{ formatDate(data.created_at) }}
@@ -70,13 +70,18 @@
           </FcButton>
         </div>
       </template>
-      <FcEmpty v-else-if="!loading" :description="t('iam.accounts-empty')" />
+      <div v-else-if="!loading" class="empty-cta">
+        <FcEmpty :description="t('iam.accounts-empty')" />
+        <FcButton type="primary" plain data-testid="accounts-empty-create" @click="createVisible = true">
+          <i class="ri-add-line" /> {{ t('iam.accounts-create') }}
+        </FcButton>
+      </div>
     </FcSection>
 
     <!-- 新建企业账户 -->
-    <FcDialog v-model:open="createVisible" :title="t('iam.accounts-create')" width="440px">
-      <el-form :model="createForm" label-width="80px" @submit.prevent>
-        <el-form-item class="fc-form-item" :label="t('iam.accounts-name')" required>
+    <FcDialog :close-on-click-modal="false" v-model:open="createVisible" :title="t('iam.accounts-create')" width="440px">
+      <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-width="80px" @submit.prevent>
+        <el-form-item class="fc-form-item" :label="t('iam.accounts-name')" prop="name">
           <el-input class="fc-input" v-model="createForm.name" data-testid="accounts-create-name" maxlength="100" @keyup.enter="doCreate" />
         </el-form-item>
       </el-form>
@@ -95,8 +100,9 @@ import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessageBox } from 'element-plus'
+import type { FormInstance, FormRules } from 'element-plus'
 import {
-  FcSectionHeader, FcSection, FcFilterBar, FcButton, FcTag, FcEmpty, FcDialog, toast,
+  FcSectionHeader, FcSection, FcFilterBar, FcButton, FcTag, FcEmpty, FcDialog, FcCopyable, toast,
 } from '@/components/sdk'
 import { useResponsive } from '@/composables'
 import { useUserStore } from '@/store/user'
@@ -115,6 +121,10 @@ const queryId = ref('')
 const createVisible = ref(false)
 const creating = ref(false)
 const createForm = reactive({ name: '' })
+const createFormRef = ref<FormInstance>()
+const createRules: FormRules = {
+  name: [{ required: true, message: t('iam.accounts-name-required'), trigger: 'blur' }],
+}
 const loading = ref(false)
 const error = ref<Error | null>(null)
 const data = ref<AccountAdminDto | null>(null)
@@ -156,10 +166,8 @@ watch(queryId, () => {
 })
 
 async function doCreate() {
-  if (!createForm.name.trim()) {
-    toast.warning(t('iam.accounts-name-required'))
-    return
-  }
+  const valid = await createFormRef.value?.validate().then(() => true).catch(() => false)
+  if (!valid) return
   creating.value = true
   try {
     const acc = await createAccount(createForm.name.trim())
@@ -241,5 +249,12 @@ function goDetail() {
   gap: 8px;
   margin-top: 14px;
   flex-wrap: wrap;
+}
+.empty-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px 0;
 }
 </style>

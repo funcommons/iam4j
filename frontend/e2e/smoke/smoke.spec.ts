@@ -61,6 +61,8 @@ test.describe('iam4j 冒烟 — 登录 → 五域页面 → 登出', () => {
     await expect(
       page.getByTestId('members-table').locator('tbody tr').first(),
     ).toBeVisible({ timeout: 15_000 })
+    // P1 人性化：长 ID 可点击复制组件（FcCopyable）渲染
+    await expect(page.getByTestId('members-table').locator('.fc-copyable').first()).toBeVisible()
 
     // 实名域：企业实名面板 — 后端可能 10400（无实名），面板空态即可，不能 500/白屏
     await page.goto('/console/app/realname')
@@ -117,10 +119,19 @@ test.describe('iam4j 冒烟 — 登录 → 五域页面 → 登出', () => {
     await page.getByTestId('cred-issue').click()
     await expect(page.getByTestId('cred-secret')).toContainText(/sk_/, { timeout: 15_000 })
     await page.getByTestId('cred-rotate').first().click()
-    await page.locator('.el-message-box__btns .el-button--primary').click()
+    await page.getByLabel('轮换').getByRole('button', { name: /确/ }).last().click()
     await expect(page.getByTestId('cred-secret')).toContainText(/sk_/, { timeout: 15_000 })
     await expect(page.getByTestId('cred-table').locator('tbody tr')).toHaveCount(2)
     await expect(page.getByTestId('cred-table').getByText('REVOKED')).toBeVisible()
+
+    // P0 防误触：secret 未保存时 ESC 关闭被拦截（取消 → 抽屉仍开）
+    await page.keyboard.press('Escape')
+    await page.getByLabel('提示').getByRole('button', { name: '取消' }).last().click()
+    await expect(page.getByTestId('cred-secret')).toBeVisible()
+    // 确认已保存 → 放行关闭
+    await page.keyboard.press('Escape')
+    await page.getByLabel('提示').getByRole('button', { name: /保存/ }).last().click()
+    await expect(page.getByTestId('cred-secret')).toHaveCount(0)
   })
 
   test('5) 用户冻结/解冻 UI 闭环（FREEZE/UNFREEZE 枚举回归）', async ({ page }) => {
@@ -138,11 +149,11 @@ test.describe('iam4j 冒烟 — 登录 → 五域页面 → 登出', () => {
     await expect(page.getByTestId('users-detail')).toBeVisible({ timeout: 15_000 })
 
     await page.getByTestId('users-freeze').click()
-    // P2-4 敏感操作二次确认
-    await page.locator('.el-message-box__btns .el-button--primary').click()
+    // P2-4 敏感操作二次确认（标题精确匹配，防 ElMessageBox DOM 残留歧义）
+    await page.getByLabel('冻结').getByRole('button', { name: /确/ }).last().click()
     await expect(page.getByTestId('users-detail')).toContainText('FROZEN', { timeout: 15_000 })
     await page.getByTestId('users-unfreeze').click()
-    await page.locator('.el-message-box__btns .el-button--primary').click()
+    await page.getByLabel('解冻').getByRole('button', { name: /确/ }).last().click()
     await expect(page.getByTestId('users-detail')).toContainText('ACTIVE', { timeout: 15_000 })
   })
 })
@@ -167,10 +178,10 @@ test.describe('iam4j 冒烟 — 写路径契约闭环（账户详情域）', () 
     await page.getByTestId('accounts-search').click()
     await expect(page.getByTestId('accounts-detail')).toBeVisible({ timeout: 15_000 })
     await page.getByTestId('accounts-toggle-status').click()
-    await page.locator('.el-message-box__btns .el-button--primary').click()
+    await page.getByLabel('启停账户').getByRole('button', { name: /确/ }).last().click()
     await expect(page.getByTestId('accounts-detail')).toContainText('FROZEN', { timeout: 15_000 })
     await page.getByTestId('accounts-toggle-status').click()
-    await page.locator('.el-message-box__btns .el-button--primary').click()
+    await page.getByLabel('启停账户').getByRole('button', { name: /确/ }).last().click()
     await expect(page.getByTestId('accounts-detail')).toContainText('ACTIVE', { timeout: 15_000 })
 
     // 地址簿：recipient/contact_phone 契约回归（P1 抓手）
@@ -203,8 +214,10 @@ test.describe('iam4j 冒烟 — 写路径契约闭环（账户详情域）', () 
     await expect(page.getByTestId('members-import-summary')).toContainText(/无效 1|invalid/i, { timeout: 5_000 })
     // 行级校验：非法行红色提示单元格（.cell-error）
     await expect(page.getByTestId('members-import-preview').locator('.cell-error')).toHaveCount(1)
-    await page.getByTestId('members-import-text').fill(`${phone},${roleId}`)
-    // 合法行校验消息消失后再提交
+    // P1 人性化：只写手机号 + 默认角色下拉 → 免查 role_id
+    await page.getByTestId('members-import-default-role').click()
+    await page.getByRole('option').first().click()
+    await page.getByTestId('members-import-text').fill(`${phone}`)
     await expect(page.getByTestId('members-import-preview').locator('.cell-error')).toHaveCount(0)
     await page.getByTestId('members-import-submit').click()
     await expect(page.locator('.el-message').filter({ hasText: '导入完成: 1' })).toBeVisible({ timeout: 15_000 })

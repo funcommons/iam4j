@@ -64,7 +64,7 @@
           <template #default="{ row }"><code class="cell-id">{{ row.action }}</code></template>
         </el-table-column>
         <el-table-column prop="target_id" :label="t('iam.audit-target')" width="150">
-          <template #default="{ row }"><code class="cell-id">{{ row.target_id || '-' }}</code></template>
+          <template #default="{ row }"><FcCopyable :value="row.target_id || '-'" /></template>
         </el-table-column>
         <el-table-column prop="actor_id" :label="t('iam.audit-actor')" width="110">
           <template #default="{ row }"><code class="cell-id">{{ row.actor_id || '-' }}</code></template>
@@ -89,7 +89,7 @@
 import { onMounted, reactive, ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  FcSectionHeader, FcSection, FcFilterBar, FcButton, FcTag, FcEmpty,
+  FcSectionHeader, FcSection, FcFilterBar, FcButton, FcTag, FcEmpty, FcCopyable,
   FcSelect, FcPagination, toast,
 } from '@/components/sdk'
 import { listAuditLogs, type AuditSource, type AuditLogVo } from '@/api/audit'

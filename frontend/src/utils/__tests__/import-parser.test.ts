@@ -33,4 +33,24 @@ describe('parseImportLines — 批量导入解析', () => {
       { phone: '13900000002', role_id: '12', remark: '备注' },
     ])
   })
+
+  it('角色别名：行内角色显示名 → role_id（P1 人性化）', () => {
+    const alias = { 管理员: '11', member: '12' }
+    const rows = parseImportLines('13800000001,管理员\n13900000002,member,备注', { roleAlias: alias })
+    expect(rows[0]).toMatchObject({ roleId: '11', roleSource: 'alias', valid: true })
+    expect(rows[1]).toMatchObject({ roleId: '12', remark: '备注', valid: true })
+  })
+
+  it('未指定角色 → 默认角色兜底；未配置默认 → error role', () => {
+    const withDefault = parseImportLines('13800000001,', { defaultRoleId: '88' })
+    expect(withDefault[0]).toMatchObject({ roleId: '88', roleSource: 'default', valid: true })
+
+    const without = parseImportLines('13800000001\n')
+    expect(without[0]).toMatchObject({ valid: false, error: 'role' })
+  })
+
+  it('未知角色名 → error role（不猜）', () => {
+    const rows = parseImportLines('13800000001,不存在角色', { roleAlias: { 管理员: '11' } })
+    expect(rows[0]).toMatchObject({ valid: false, error: 'role' })
+  })
 })

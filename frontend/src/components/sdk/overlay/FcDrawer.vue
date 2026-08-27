@@ -43,6 +43,11 @@ export interface FcDrawerProps {
   drawerClass?: string
   /** 顶层 body class */
   bodyClass?: string
+  /**
+   * 可否决的关闭守卫（X / 遮罩 / ESC 统一入口）：返回 false 阻止关闭。
+   * 不传时行为不变（直接关闭）。
+   */
+  beforeClose?: () => boolean | Promise<boolean>
 }
 
 const props = withDefaults(defineProps<FcDrawerProps>(), {
@@ -63,9 +68,23 @@ const emit = defineEmits<{
   'update:open': [boolean]
   /** 方式 B: 状态变化时触发 */
   toggle: [boolean]
-  /** 关闭前 (用户点 X / 遮罩 / ESC) */
+  /** 关闭前 (用户点 X / 遮罩 / ESC) — 仅通知，不可否决；需否决用 beforeClose prop */
   'before-close': []
 }>()
+
+/**
+ * 可否决的关闭守卫：返回 false（或 Promise<false>）阻止本次关闭。
+ * 典型场景：抽屉内有一次性的敏感信息（如接入凭证 secret）未保存时拦截误触。
+ */
+async function handleBeforeClose() {
+  emit('before-close')
+  if (!props.beforeClose) {
+    handleClose()
+    return
+  }
+  const verdict = await props.beforeClose()
+  if (verdict !== false) handleClose()
+}
 
 const innerOpen = ref(props.active ?? props.open)
 
@@ -95,7 +114,7 @@ const drawerClassFull = computed(() => ['fc-drawer', props.drawerClass].filter(B
     :close-on-press-escape="closeOnPressEscape"
     :class="drawerClassFull"
     :body-class="bodyClass"
-    :before-close="() => { emit('before-close'); handleClose() }"
+    :before-close="handleBeforeClose"
   >
     <template v-if="$slots.header" #header>
       <slot name="header" :close="handleClose" />

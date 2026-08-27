@@ -12,7 +12,7 @@
       <el-alert v-if="error" type="error" :closable="false">{{ error.message }}</el-alert>
       <el-descriptions v-if="data" :column="isMobile ? 1 : 3" border>
         <el-descriptions-item label="account_id">
-          <code class="cell-id">{{ data.account_id }}</code>
+          <FcCopyable :value="data.account_id" />
         </el-descriptions-item>
         <el-descriptions-item :label="t('iam.accounts-name')">{{ data.name }}</el-descriptions-item>
         <el-descriptions-item :label="t('iam.accounts-type')">
@@ -22,7 +22,7 @@
           <FcTag :color="data.status === 'ACTIVE' ? 'success' : 'warning'" size="sm">{{ data.status }}</FcTag>
         </el-descriptions-item>
         <el-descriptions-item :label="t('iam.accounts-owner')">
-          <code class="cell-id">{{ data.owner_user_id ?? '-' }}</code>
+          <FcCopyable :value="data.owner_user_id ?? '-'" />
         </el-descriptions-item>
         <el-descriptions-item :label="t('iam.accounts-created-at')">{{ formatDate(data.created_at) }}</el-descriptions-item>
       </el-descriptions>
@@ -57,7 +57,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { FcSectionHeader, FcSection, FcButton, FcTag, FcTabsPanel, toast } from '@/components/sdk'
+import { FcSectionHeader, FcSection, FcButton, FcTag, FcTabsPanel, FcCopyable, toast } from '@/components/sdk'
 import { useResponsive } from '@/composables'
 import { getAccount } from '@/api/account'
 import type { AccountAdminDto } from '@/api/types'

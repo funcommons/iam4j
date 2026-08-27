@@ -32,7 +32,7 @@
       <template v-if="data">
         <el-descriptions :column="isMobile ? 1 : 2" border data-testid="users-detail">
           <el-descriptions-item label="user_id">
-            <code class="cell-id">{{ data.user_id }}</code>
+            <FcCopyable :value="data.user_id" />
           </el-descriptions-item>
           <el-descriptions-item :label="t('iam.users-nickname')">{{ data.nickname }}</el-descriptions-item>
           <el-descriptions-item :label="t('iam.users-phone')">{{ data.phone_masked }}</el-descriptions-item>
@@ -40,7 +40,7 @@
             <FcTag :color="data.status === 'ACTIVE' ? 'success' : 'danger'" size="sm">{{ data.status }}</FcTag>
           </el-descriptions-item>
           <el-descriptions-item v-if="data.default_account_id" :label="t('iam.users-default-account')">
-            <code class="cell-id">{{ data.default_account_id }}</code>
+            <FcCopyable :value="data.default_account_id" />
           </el-descriptions-item>
           <el-descriptions-item v-if="data.created_at" :label="t('iam.users-created-at')">
             {{ formatDate(data.created_at) }}
@@ -62,7 +62,7 @@
           <el-table class="fc-table" :data="binds" size="small" border :empty-text="t('iam.users-no-binds')">
             <el-table-column prop="platform_type" label="platform_type" min-width="140" />
             <el-table-column prop="open_id" label="open_id" min-width="180">
-              <template #default="{ row }"><code class="cell-id">{{ row.open_id }}</code></template>
+              <template #default="{ row }"><FcCopyable :value="row.open_id" /></template>
             </el-table-column>
             <el-table-column prop="bound_at" :label="t('iam.users-bound-at')" min-width="160">
               <template #default="{ row }">{{ formatDate(row.bound_at) }}</template>
@@ -70,16 +70,21 @@
           </el-table>
         </div>
       </template>
-      <FcEmpty v-else-if="!loading" :description="t('iam.users-empty')" />
+      <div v-else-if="!loading" class="empty-cta">
+        <FcEmpty :description="t('iam.users-empty')" />
+        <FcButton type="primary" plain data-testid="users-empty-create" @click="createVisible = true">
+          <i class="ri-user-add-line" /> {{ t('iam.users-create') }}
+        </FcButton>
+      </div>
     </FcSection>
 
     <!-- 新建用户 -->
-    <FcDialog v-model:open="createVisible" :title="t('iam.users-create')" width="440px">
-      <el-form :model="createForm" label-width="80px">
-        <el-form-item class="fc-form-item" :label="t('iam.users-nickname')" required>
+    <FcDialog :close-on-click-modal="false" v-model:open="createVisible" :title="t('iam.users-create')" width="440px">
+      <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-width="80px">
+        <el-form-item class="fc-form-item" :label="t('iam.users-nickname')" prop="nickname">
           <el-input class="fc-input" v-model="createForm.nickname" data-testid="users-create-nickname" maxlength="30" />
         </el-form-item>
-        <el-form-item class="fc-form-item" :label="t('iam.users-phone')" required>
+        <el-form-item class="fc-form-item" :label="t('iam.users-phone')" prop="phone">
           <el-input class="fc-input" v-model="createForm.phone" data-testid="users-create-phone" :placeholder="t('iam.users-phone-rule')" />
         </el-form-item>
       </el-form>
@@ -98,8 +103,9 @@ import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessageBox } from 'element-plus'
+import type { FormInstance, FormRules } from 'element-plus'
 import {
-  FcSectionHeader, FcSection, FcFilterBar, FcButton, FcTag, FcEmpty, FcDialog, toast,
+  FcSectionHeader, FcSection, FcFilterBar, FcButton, FcTag, FcEmpty, FcDialog, FcCopyable, toast,
 } from '@/components/sdk'
 import { useResponsive } from '@/composables'
 import { changeUserStatus, createUser, getUser, listThirdPartyBinds } from '@/api/user'
@@ -115,6 +121,14 @@ const queryId = ref('')
 const createVisible = ref(false)
 const creating = ref(false)
 const createForm = reactive({ nickname: '', phone: '' })
+const createFormRef = ref<FormInstance>()
+const createRules: FormRules = {
+  nickname: [{ required: true, message: t('iam.users-nickname-required'), trigger: 'blur' }],
+  phone: [
+    { required: true, message: t('iam.users-phone-required'), trigger: 'blur' },
+    { pattern: /^1[3-9]\d{9}$/, message: t('iam.users-phone-rule'), trigger: 'blur' },
+  ],
+}
 const loading = ref(false)
 const error = ref<Error | null>(null)
 const data = ref<UserDto | null>(null)
@@ -165,10 +179,9 @@ watch(queryId, () => {
 })
 
 async function doCreate() {
-  if (!createForm.nickname.trim() || !/^1[3-9]\d{9}$/.test(createForm.phone)) {
-    toast.warning(t('iam.users-create-invalid'))
-    return
-  }
+  // P1 行内校验：错误就地提示（原为 toast 概括）
+  const valid = await createFormRef.value?.validate().then(() => true).catch(() => false)
+  if (!valid) return
   creating.value = true
   try {
     const u = await createUser({ nickname: createForm.nickname.trim(), phone: createForm.phone })
@@ -241,5 +254,12 @@ async function freeze(action: 'freeze' | 'unfreeze') {
   font-weight: 600;
   color: var(--app-text);
   margin-bottom: 8px;
+}
+.empty-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px 0;
 }
 </style>

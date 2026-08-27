@@ -66,7 +66,7 @@
     >
       <el-table-column v-if="canWrite" type="selection" width="44" />
       <el-table-column prop="user_id" label="user_id" width="140">
-        <template #default="{ row }"><code class="cell-id">{{ row.user_id }}</code></template>
+        <template #default="{ row }"><FcCopyable :value="row.user_id" /></template>
       </el-table-column>
       <el-table-column prop="nickname" :label="t('iam.users-nickname')" min-width="120">
         <template #default="{ row }">{{ row.nickname ?? '-' }}</template>
@@ -139,12 +139,12 @@
     </div>
 
     <!-- 邀请成员 -->
-    <FcDialog v-model:open="inviteVisible" :title="t('iam.members-invite')" width="440px">
-      <el-form :model="inviteForm" label-width="80px" @submit.prevent>
-        <el-form-item class="fc-form-item" label="user_id" required>
+    <FcDialog :close-on-click-modal="false" v-model:open="inviteVisible" :title="t('iam.members-invite')" width="440px">
+      <el-form ref="inviteFormRef" :model="inviteForm" :rules="inviteRules" label-width="80px" @submit.prevent>
+        <el-form-item class="fc-form-item" label="user_id" prop="userId">
           <el-input class="fc-input" v-model="inviteForm.userId" data-testid="members-invite-user" @keyup.enter="doInvite" />
         </el-form-item>
-        <el-form-item class="fc-form-item" :label="t('iam.members-role')" required>
+        <el-form-item class="fc-form-item" :label="t('iam.members-role')" prop="roleId">
           <FcSelect v-model="inviteForm.roleId" :options="roleOptions" data-testid="members-invite-role" />
         </el-form-item>
         <el-form-item class="fc-form-item" :label="t('iam.members-remark')">
@@ -160,7 +160,7 @@
     </FcDialog>
 
     <!-- 批量导入（部分成功语义；P2-2：文件上传 + 解析预览 + 失败行下载） -->
-    <FcDialog v-model:open="importVisible" :title="t('iam.members-batch-import')" width="640px">
+    <FcDialog :close-on-click-modal="false" v-model:open="importVisible" :title="t('iam.members-batch-import')" width="640px">
       <p class="import-hint">{{ t('iam.members-import-hint') }}</p>
       <div class="import-toolbar">
         <el-upload
@@ -178,12 +178,24 @@
           <i class="ri-download-line" /> {{ t('iam.members-import-template') }}
         </FcButton>
       </div>
+      <div class="import-default-role">
+        <span class="import-default-label">{{ t('iam.members-import-default-role') }}</span>
+        <div data-testid="members-import-default-role">
+          <FcSelect
+            v-model="importDefaultRoleId"
+            :options="roleOptions"
+            clearable
+            :placeholder="t('iam.members-import-default-role-ph')"
+            style="width: 240px"
+          />
+        </div>
+      </div>
       <el-input class="fc-input"
         v-model="importText"
         type="textarea"
         :rows="6"
         data-testid="members-import-text"
-        :placeholder="`1001,11\n1002,12`"
+        :placeholder="`13800000001,管理员\n13900000002,12,备注`"
         @input="importFailures = null"
       />
 
@@ -235,7 +247,7 @@
     </FcDialog>
 
     <!-- 批量改角色（MEMB-021） -->
-    <FcDialog v-model:open="batchRoleVisible" :title="t('iam.members-batch-role')" width="420px">
+    <FcDialog :close-on-click-modal="false" v-model:open="batchRoleVisible" :title="t('iam.members-batch-role')" width="420px">
       <p class="import-hint">{{ t('iam.members-batch-role-hint', { n: selection.length }) }}</p>
       <FcSelect v-model="batchRoleId" :options="roleOptions" data-testid="members-batch-role-select" />
       <template #footer>
@@ -250,7 +262,7 @@
     <FcDrawer v-model:open="invitationsVisible" :title="t('iam.members-invitations')" direction="rtl" size="520px">
       <el-table class="fc-table" :data="invitations" size="small" border v-loading="invitationsLoading" data-testid="invitations-table">
         <el-table-column prop="invitation_id" label="invitation_id" width="150">
-          <template #default="{ row }"><code class="cell-id">{{ row.invitation_id }}</code></template>
+          <template #default="{ row }"><FcCopyable :value="row.invitation_id" /></template>
         </el-table-column>
         <el-table-column prop="user_id" label="user_id" width="120" />
         <el-table-column :label="t('iam.members-role')" min-width="110">
@@ -270,7 +282,7 @@
 
     <!-- 成员审计抽屉 -->
     <FcDrawer v-model:open="auditVisible" :title="t('iam.members-audit-title')" direction="rtl" size="480px">
-      <div v-if="auditUser" class="audit-user">user_id: <code class="cell-id">{{ auditUser }}</code></div>
+      <div v-if="auditUser" class="audit-user">user_id: <FcCopyable :value="auditUser" /></div>
       <el-table class="fc-table" :data="auditLogs" size="small" border v-loading="auditLoading">
         <el-table-column prop="action" label="action" width="150" />
         <el-table-column prop="operator_id" label="operator" width="100" />
@@ -288,7 +300,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessageBox } from 'element-plus'
 import {
-  FcFilterBar, FcButton, FcSelect, FcTag, FcEmpty, FcDialog, FcDrawer, FcPagination, toast,
+  FcFilterBar, FcButton, FcSelect, FcTag, FcEmpty, FcDialog, FcDrawer, FcPagination, FcCopyable, toast,
 } from '@/components/sdk'
 import { useUserStore } from '@/store/user'
 import { parseImportLines, toImportPayload, type ImportRow } from '@/utils/import-parser'
@@ -305,6 +317,7 @@ import {
   pageMembers,
   removeMember,
 } from '@/api/membership'
+import type { FormInstance, FormRules } from 'element-plus'
 import type { InvitationDto, MembershipAuditLogDto, MembershipDto, RoleDto } from '@/api/types'
 
 /**
@@ -331,15 +344,35 @@ const selection = ref<MembershipDto[]>([])
 const inviteVisible = ref(false)
 const inviting = ref(false)
 const inviteForm = reactive({ userId: '', roleId: '', remark: '' })
+const inviteFormRef = ref<FormInstance>()
+const inviteRules: FormRules = {
+  userId: [{ required: true, message: t('iam.members-user-required'), trigger: 'blur' }],
+  roleId: [{ required: true, message: t('iam.members-role-required'), trigger: 'change' }],
+}
 
 const importVisible = ref(false)
 const importing = ref(false)
 const importText = ref('')
+/** 行内未指定角色时使用的默认角色（P1 人性化） */
+const importDefaultRoleId = ref('')
 /** 上次提交的失败行（部分成功时保留在对话框里展示，可下载）— 字段对齐 BatchMembersResponse.Failure 可选语义 */
 const importFailures = ref<{ key?: string; error_code?: number; message?: string }[] | null>(null)
 
-/** 解析预览（P2-2）：粘贴与文件上传共用同一 parseImportLines */
-const previewRows = computed(() => parseImportLines(importText.value))
+/** 角色别名表：display_name / name → role_id（导入行内可直接写角色名） */
+const roleAlias = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {}
+  for (const r of roles.value) {
+    if (r.display_name) map[r.display_name] = r.role_id
+    if (r.name) map[r.name] = r.role_id
+  }
+  return map
+})
+
+/** 解析预览（P2-2/P1：粘贴与文件上传共用，含角色名解析与默认角色兜底） */
+const previewRows = computed(() => parseImportLines(importText.value, {
+  roleAlias: roleAlias.value,
+  defaultRoleId: importDefaultRoleId.value,
+}))
 const validCount = computed(() => previewRows.value.filter((r) => r.valid).length)
 const invalidCount = computed(() => previewRows.value.length - validCount.value)
 
@@ -437,10 +470,8 @@ function onSelectionChange(sel: MembershipDto[]) {
 }
 
 async function doInvite() {
-  if (!inviteForm.userId.trim() || !inviteForm.roleId) {
-    toast.warning(t('iam.members-invite-invalid'))
-    return
-  }
+  const valid = await inviteFormRef.value?.validate().then(() => true).catch(() => false)
+  if (!valid) return
   inviting.value = true
   try {
     await inviteMember(props.accountId, inviteForm.userId.trim(), inviteForm.roleId, inviteForm.remark.trim() || undefined)
@@ -664,6 +695,16 @@ async function openAudit(row: MembershipDto) {
   align-items: center;
   gap: 12px;
   margin-bottom: 10px;
+}
+.import-default-role {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.import-default-label {
+  font-size: 13px;
+  color: var(--app-text-secondary);
 }
 .import-preview,
 .import-failures {

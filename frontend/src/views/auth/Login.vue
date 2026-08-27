@@ -12,7 +12,7 @@
 
         <el-form ref="formRef" :model="form" :rules="rules" @submit.prevent="handleLogin">
           <el-form-item class="fc-form-item" prop="operatorKey">
-            <el-input class="fc-input"
+            <el-input ref="keyInputRef" class="fc-input"
               v-model="form.operatorKey"
               data-testid="login-key"
               type="password"
@@ -52,7 +52,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { FcButton } from '@/components/sdk'
@@ -69,6 +69,10 @@ const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
 const oem = useOemStore()
+
+// P2：进入登录页自动聚焦密钥输入，减少一次点击
+const keyInputRef = ref<{ focus: () => void } | null>(null)
+onMounted(() => keyInputRef.value?.focus())
 
 const oemTitle = computed(() => oem.config.title || 'iam4j')
 const oemSubtitle = computed(() => oem.config.subtitle || t('auth.default-subtitle'))

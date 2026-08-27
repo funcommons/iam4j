@@ -32,7 +32,7 @@
     <FcSection>
       <el-table class="fc-table" v-loading="loading" :data="rows" data-testid="platforms-table" stripe :max-height="560">
         <el-table-column prop="platform_id" label="platform_id" width="200">
-          <template #default="{ row }"><code class="cell-id">{{ row.platform_id }}</code></template>
+          <template #default="{ row }"><FcCopyable :value="row.platform_id" /></template>
         </el-table-column>
         <el-table-column prop="platform_type" label="type" width="150" />
         <el-table-column prop="platform_name" :label="t('iam.platforms-name')" min-width="140" />
@@ -59,7 +59,14 @@
             </FcButton>
           </template>
         </el-table-column>
-        <template #empty><FcEmpty /></template>
+        <template #empty>
+          <div class="empty-cta">
+            <FcEmpty :description="t('iam.platforms-empty')" />
+            <FcButton type="primary" plain data-testid="platforms-empty-create" @click="createVisible = true">
+              <i class="ri-add-line" /> {{ t('iam.platforms-create') }}
+            </FcButton>
+          </div>
+        </template>
       </el-table>
 
       <div class="pager-bar">
@@ -76,16 +83,16 @@
     </FcSection>
 
     <!-- 新建平台 -->
-    <FcDialog v-model:open="createVisible" :title="t('iam.platforms-create')" width="480px">
-      <el-form :model="form" label-width="110px">
-        <el-form-item class="fc-form-item" label="platform_type" required>
+    <FcDialog :close-on-click-modal="false" v-model:open="createVisible" :title="t('iam.platforms-create')" width="480px">
+      <el-form ref="createFormRef" :model="form" :rules="createRules" label-width="110px">
+        <el-form-item class="fc-form-item" label="platform_type" prop="platformType">
           <el-input class="fc-input" v-model="form.platformType" data-testid="platforms-create-type" :placeholder="t('iam.platforms-type-rule')" />
         </el-form-item>
-        <el-form-item class="fc-form-item" :label="t('iam.platforms-name')" required>
+        <el-form-item class="fc-form-item" :label="t('iam.platforms-name')" prop="platformName">
           <el-input class="fc-input" v-model="form.platformName" data-testid="platforms-create-name" maxlength="100" />
         </el-form-item>
         <el-form-item class="fc-form-item" :label="t('iam.platforms-bind-limit')">
-          <el-input class="fc-input"-number v-model="form.bindCountLimit" :min="1" :max="99" />
+          <el-input-number class="fc-input" v-model="form.bindCountLimit" :min="1" :max="99" />
         </el-form-item>
         <el-form-item class="fc-form-item" :label="t('iam.platforms-remark')">
           <el-input class="fc-input" v-model="form.remark" type="textarea" :rows="2" maxlength="200" />
@@ -114,8 +121,9 @@
       </el-table>
     </FcDrawer>
 
-    <!-- 接入凭证抽屉（P1-3：签发/轮换/吊销，secret 仅展示一次） -->
-    <FcDrawer v-model:open="credVisible" :title="t('iam.platcred-title')" direction="rtl" size="560px">
+    <!-- 接入凭证抽屉（P1-3：签发/轮换/吊销，secret 仅展示一次；P0：未保存时拦截关闭） -->
+    <FcDrawer v-model:open="credVisible" :title="t('iam.platcred-title')" direction="rtl" size="560px"
+      :before-close="guardSecretClose">
       <div v-if="credPlatform" class="audit-platform">
         {{ credPlatform.platform_name }}（{{ credPlatform.platform_type }}）
       </div>
@@ -167,7 +175,7 @@
       <!-- 凭证列表 -->
       <el-table class="fc-table" :data="credentials" size="small" border v-loading="credLoading" data-testid="cred-table">
         <el-table-column prop="access_key" label="access_key" min-width="150">
-          <template #default="{ row }"><code class="cell-id">{{ row.access_key }}</code></template>
+          <template #default="{ row }"><FcCopyable :value="row.access_key" /></template>
         </el-table-column>
         <el-table-column prop="scopes" label="scopes" min-width="130" show-overflow-tooltip />
         <el-table-column :label="t('iam.platcred-status')" width="90" align="center">
@@ -200,9 +208,11 @@
 import { onMounted, reactive, ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessageBox } from 'element-plus'
+import { useClipboard } from '@/composables'
+import type { FormInstance, FormRules } from 'element-plus'
 import {
   FcSectionHeader, FcSection, FcFilterBar, FcButton, FcTag, FcEmpty,
-  FcDialog, FcDrawer, FcPagination, toast,
+  FcDialog, FcDrawer, FcPagination, FcCopyable, toast,
 } from '@/components/sdk'
 import { adminListPlatforms, createPlatform, listPlatformAuditLogs, togglePlatform } from '@/api/platform'
 import {
@@ -215,6 +225,7 @@ import type { PlatformAdminDto, PlatformAuditLogDto } from '@/api/types'
 defineOptions({ name: 'ConsolePlatforms' })
 
 const { t } = useI18n()
+const clipboard = useClipboard()
 
 const rows = ref<PlatformAdminDto[]>([])
 const total = ref(0)
@@ -225,6 +236,14 @@ const pagination = reactive({ page: 1, size: 20 })
 const createVisible = ref(false)
 const creating = ref(false)
 const form = reactive({ platformType: '', platformName: '', bindCountLimit: 1, remark: '' })
+const createFormRef = ref<FormInstance>()
+const createRules: FormRules = {
+  platformType: [
+    { required: true, message: t('iam.platforms-type-required'), trigger: 'blur' },
+    { pattern: /^[a-z][a-z0-9_]{1,49}$/, message: t('iam.platforms-type-rule'), trigger: 'blur' },
+  ],
+  platformName: [{ required: true, message: t('iam.platforms-name-required'), trigger: 'blur' }],
+}
 
 const auditVisible = ref(false)
 const auditLoading = ref(false)
@@ -278,10 +297,8 @@ function onSize(s: number) {
 }
 
 async function doCreate() {
-  if (!/^[a-z][a-z0-9_]{1,49}$/.test(form.platformType) || !form.platformName.trim()) {
-    toast.warning(t('iam.platforms-create-invalid'))
-    return
-  }
+  const valid = await createFormRef.value?.validate().then(() => true).catch(() => false)
+  if (!valid) return
   creating.value = true
   try {
     const p = await createPlatform({
@@ -417,11 +434,29 @@ async function doRevoke(row: PlatformCredentialVo) {
 async function copySecret() {
   const secret = issuedSecret.value?.secret
   if (!secret) return
+  // useClipboard 自带 HTTPS/localhost 之外的 execCommand 降级与 toast 反馈
+  await clipboard.copy(secret)
+}
+
+/**
+ * P0 防误触：一次性 secret 尚未确认保存时，拦截抽屉关闭（X/ESC/遮罩统一入口）。
+ */
+async function guardSecretClose() {
+  if (!issuedSecret.value) return true
   try {
-    await navigator.clipboard.writeText(secret)
-    toast.success(t('common.copy-success'))
+    await ElMessageBox.confirm(
+      t('iam.platcred-secret-unsaved'),
+      t('common.tip'),
+      {
+        confirmButtonText: t('iam.platcred-secret-saved'),
+        cancelButtonText: t('common.cancel'),
+        type: 'warning',
+      },
+    )
+    issuedSecret.value = null
+    return true
   } catch {
-    toast.error(t('common.copy-failed'))
+    return false
   }
 }
 </script>
@@ -498,5 +533,12 @@ async function copySecret() {
 .cred-active-hint {
   font-size: 12px;
   color: var(--app-text-tertiary);
+}
+.empty-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px 0;
 }
 </style>

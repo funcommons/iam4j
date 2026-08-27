@@ -33,7 +33,7 @@
       <template #empty><FcEmpty :description="t('iam.roles-empty')" /></template>
     </el-table>
 
-    <FcDialog v-model:open="dialogVisible" :title="editing ? t('iam.roles-edit') : t('iam.roles-create')" width="440px">
+    <FcDialog :close-on-click-modal="false" v-model:open="dialogVisible" :title="editing ? t('iam.roles-edit') : t('iam.roles-create')" width="440px">
       <el-form :model="form" label-width="100px" @submit.prevent>
         <el-form-item class="fc-form-item" label="name" required>
           <el-input class="fc-input" v-model="form.name" data-testid="roles-form-name" maxlength="50" />

@@ -36,7 +36,7 @@
       <template #empty><FcEmpty :description="t('iam.addresses-empty')" /></template>
     </el-table>
 
-    <FcDialog v-model:open="dialogVisible" :title="editing ? t('iam.addresses-edit') : t('iam.addresses-add')" width="520px">
+    <FcDialog :close-on-click-modal="false" v-model:open="dialogVisible" :title="editing ? t('iam.addresses-edit') : t('iam.addresses-add')" width="520px">
       <el-form :model="form" label-width="90px" @submit.prevent>
         <el-form-item class="fc-form-item" :label="t('iam.addresses-contact')" required>
           <el-input class="fc-input" v-model="form.recipient" data-testid="addresses-form-contact" maxlength="50" />
