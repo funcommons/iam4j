@@ -18,6 +18,7 @@
 |------|------|--------|---------|
 | v1.0.0 | 2026-07-09 | 架构组 | 初始版本，覆盖用户/账户/成员/实名/三方平台全量接口 |
 | v1.1.0 | 2026-07-11 | 架构组 | 补全 71 API 详细契约到 §10（每 API 9 字段：路径/方法/请求/响应/错误码/鉴权/限流/幂等/审计） |
+| v1.5.0 | 2026-08-27 | 架构组 | 新增 §3.7 认证/统计/审计域（AUTH-001/STAT-001/AUDIT-001）；AUTH-001 升级为操作员凭证体系（**Breaking**：请求体 roles 失效，响应新增 operator_name）；MEMB-021 增加 updatedSince 增量游标 |
 
 ---
 
@@ -245,9 +246,17 @@ User ──1:N── Phone
 | 68 | API-MEMB-018 | /v1/accounts/{account_id}/members/batch-import | POST | 批量导入成员（按手机号匹配） | S2S | 应用层 |
 | 69 | API-MEMB-019 | /v1/accounts/{account_id}/members/batch-remove | POST | 批量移除成员 | S2S | 应用层 |
 | 70 | API-MEMB-020 | /v1/accounts/{account_id}/members/batch-role | PATCH | 批量修改成员角色 | S2S | 应用层 |
-| 71 | API-MEMB-021 | /v1/accounts/{account_id}/members/batch-export | GET | 批量导出成员（CSV/JSON） | S2S | 应用层 |
+| 71 | API-MEMB-021 | /v1/accounts/{account_id}/members/batch-export | GET | 批量导出成员（CSV/JSON）；v1.5 起支持 `updatedSince`（ISO-8601）增量游标 | S2S | 应用层 |
 
-**总计：71 个接口**
+### 3.7 认证 / 统计 / 审计域（3 个，v1.5 新增）
+
+| # | 编号 | URL | Method | 用途 | 鉴权 | 调用方 |
+|---|------|-----|--------|------|------|--------|
+| 72 | API-AUTH-001 | /v1/auth/login | POST | 控制台操作员登录（iami_operator 凭证，服务端固定角色） | 公开端点（白名单+限流） | iam-admin 控制台 |
+| 73 | API-STAT-001 | /v1/stats/console | GET | 控制台聚合统计（totals + 30 天增长 + 类型分布 + 成员 Top5） | WEB anyRole SUPER_ADMIN/PLATFORM_ADMIN | 运营后台 |
+| 74 | API-AUDIT-001 | /v1/audit/logs | GET | 统一审计查询（账户/实名/成员/平台/控制台五源 UNION） | WEB anyRole SUPER_ADMIN/PLATFORM_ADMIN | 运营后台 |
+
+**总计：74 个接口**
 
 ---
 
@@ -982,6 +991,68 @@ User ──1:N── Phone
   "timestamp": 1718660400000
 }
 ```
+
+---
+
+### 4.15 API-AUTH-001: 控制台操作员登录（v1.5 凭证体系）
+
+- **URL**：`POST /v1/auth/login`
+- **鉴权**：公开端点（access-token / rate-limit 白名单）
+- **限流**：启用（framework4j rate-limit）
+
+#### 请求 Body
+
+```json
+{
+  "operator_key": "e2e-operator-key"
+}
+```
+
+> **⚠️ v1.5 Breaking**：旧版请求体中的 `roles` 字段（客户端自报角色）**已被忽略**。
+> 角色集由 `iami_operator` 凭证记录在服务端固定；多操作员经 `iam4j.auth.operators`
+> 配置播种，旧单 `IAM4J_OPERATOR_KEY` 自动播种为 console-admin（全量角色）。
+
+#### 响应 Body（成功 data 字段，SNAKE_CASE）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| access_token | string | WEB 策略 JWT |
+| expires_in | long | 秒 |
+| token_type | string | Bearer |
+| roles | string[] | 服务端固定角色集（SUPER_ADMIN/PLATFORM_ADMIN/ACCOUNT_ADMIN 子集） |
+| operator_name | string | 操作员显示名（凭证记录） |
+
+#### 错误码
+
+| code | 场景 | message |
+|------|------|---------|
+| 10204 | key 无效 / 未知 | 操作员密钥无效 |
+| 10402 | 凭证已停用 | 当前状态不允许此操作: operator |
+
+#### 审计归因（v1.5 关键变化）
+
+签发的 token `uid` claim = 真实 `iami_operator.id`（原恒为 "0"），
+成员审计 / 平台审计 / 框架级 `@Auditable`（audit_log，hash 链）的操作人字段自动归因到具体操作员。
+
+### 4.16 API-AUDIT-001 / API-STAT-001 查询参数（v1.5 简表）
+
+**GET /v1/audit/logs**（@ModelAttribute camelCase 绑定，全部可空）：
+
+| 参数 | 说明 |
+|------|------|
+| source | ACCOUNT / REALNAME / MEMBERSHIP / PLATFORM / CONSOLE |
+| action | 动作关键字 ILIKE（如 FREEZE、ROLE） |
+| actor | 操作人 ID（Long） |
+| from / to | ISO-8601 时间段（含边界） |
+| page / size | 缺省 1 / 20，size ≤ 200 |
+
+响应 `records[]` 归一化字段：`source / action / target_id / actor_id / summary / trace_id / created_at`。
+
+**GET /v1/stats/console**：无参数；返回
+`totals{users,accounts,memberships,pending_real_name_changes,pending_invitations}`、
+`users_created_daily[{date,count}]`（近 30 天）、
+`account_type_distribution[{type,count}]`、
+`top_accounts_by_members[{account_id,name,member_count}]`。
 
 ---
 

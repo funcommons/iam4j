@@ -69,14 +69,18 @@
 - `iami_platform` - 三方平台字典
 - `iami_platform_audit_log` - 平台变更审计
 
-#### 日志与变更（5 张）
+#### 日志与变更（6 张）
 - `iami_user_real_name_log` - 用户实名记录
 - `iami_account_real_name_log` - 账户实名记录
 - `iami_account_change_log` - 账户变更记录
 - `iami_account_real_name_change_log` - 账户实名变更历史
+- `iami_membership_audit_log` - 成员关系审计（V3）
 - `iami_user_merge_log` - 用户合并记录（P0 新增）
 
-**总计：24 张表**
+#### 控制台域（1 张）
+- `iami_operator` - 控制台操作员凭证（V7：一人一凭证、SHA-256 存证、服务端固定角色集）
+
+**总计：26 张 iami_* 表**（另有框架级 `audit_log` 1 张，framework4j-audit hash 链，非 iami_ 前缀）
 
 ---
 
@@ -812,8 +816,10 @@ WHERE phone_hash = encode(sha256('13812345678'::bytea), 'hex')
 | 22 | `iami_platform` | 字典表 | 三方平台 |
 | 23 | `iami_platform_audit_log` | 日志表 | 平台变更审计 |
 | 24 | `iami_user_merge_log` | 日志表 | 用户合并记录（P0） |
+| 25 | `iami_membership_audit_log` | 日志表 | 成员关系审计（V3） |
+| 26 | `iami_operator` | 凭证表 | 控制台操作员凭证（V7） |
 
-**总计：24 张表**
+**总计：26 张 iami_* 表**（另有框架级 `audit_log` 1 张，framework4j-audit，非 iami_ 前缀）
 
 ---
 
@@ -878,6 +884,32 @@ WHERE phone_hash = encode(sha256('13812345678'::bytea), 'hex')
 | `PostgreSQL 4.动态属性 (EAV) 设计规范.md` | JSONB 动态属性 |
 
 **P0 必查 5 项**：✅ 主键 ✅ 禁 SELECT* ✅ 追踪注释 ✅ JSONB GIN 索引 ✅ 无外键
+
+---
+
+## 八、控制台域（1 张，V7）
+
+### 8.1 `iami_operator`（控制台操作员凭证）
+
+**类型**：凭证表（一人一凭证；明文 key 不落库，仅存 SHA-256）
+
+```sql
+CREATE TABLE iami_operator (
+    id            BIGSERIAL      PRIMARY KEY,
+    name          VARCHAR(64)    NOT NULL,
+    key_hash      CHAR(64)       NOT NULL UNIQUE,
+    roles         VARCHAR(255)   NOT NULL DEFAULT 'PLATFORM_ADMIN',
+    status        VARCHAR(20)    NOT NULL DEFAULT 'ACTIVE',
+    last_login_at TIMESTAMPTZ,
+    created_at    TIMESTAMPTZ    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at    TIMESTAMPTZ    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT ck_operator_status CHECK (status IN ('ACTIVE', 'DISABLED'))
+);
+```
+
+- 播种来源：`iam4j.auth.operators` 名单 + 旧 `iam4j.auth.operator-key`（console-admin，全量角色）
+- 登录签发的 token `uid` claim = 本表 `id` → OperatorContext / `@Auditable` / 两张域审计表自动归因
+- v1.5：登录请求体不再接受客户端自报 roles（服务端固定）
 
 ---
 
