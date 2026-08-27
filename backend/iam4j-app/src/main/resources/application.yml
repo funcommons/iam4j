@@ -39,7 +39,7 @@ spring:
       # Flyway 迁移会用 PG 特有语法，否则 wall 会拦截
       wall:
         none-base-statement-allow: true
-      # StatViewServlet — 监控页（/druid，默认 8080 端口）
+      # StatViewServlet — 监控页（/druid，默认 9001 端口）
       stat-view-servlet:
         enabled: true
         url-pattern: /druid/*

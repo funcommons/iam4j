@@ -52,7 +52,7 @@ services:
       IAM4J_HASH_SALT: ${IAM4J_HASH_SALT:?请设置 IAM4J_HASH_SALT 环境变量}
       IAM4J_AES_KEY: ${IAM4J_AES_KEY:?请设置 IAM4J_AES_KEY 环境变量}
     ports:
-      - "8080:8080"
+      - "9001:9001"
 
 volumes:
   pgdata:

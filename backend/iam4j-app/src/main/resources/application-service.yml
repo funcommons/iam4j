@@ -1,12 +1,12 @@
 # ====================================================================
 # iam4j service 模式（独立 HTTP 服务）
-#   - 监听 HTTP（默认 8080）
+#   - 监听 HTTP（默认 9001）
 #   - 承载 74 个 S2S API
 #   - 由 spring.profiles.active=service 触发
 # ====================================================================
 
 server:
-  port: ${SERVER_PORT:8080}
+  port: ${SERVER_PORT:9001}
   servlet:
     context-path: /
   # P1 观测性：优雅停机（SIGTERM 后停止接新请求，等存量请求完成）
