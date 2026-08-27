@@ -1,61 +1,133 @@
 /**
- * framework4j ApiCode 段位 → 文案/处理策略。
- * 0 成功 | 10xxx 系统 | 101xx 参数 | 102xx 认证 | 103xx 权限 | 104xx 资源 | 105xx 流量 | 106xx 业务
+ * API 错误码常量
+ * <p>
+ * 与 framework4j ApiCode 段位保持一致（10xxx 系统 / 101xx 参数 / 102xx 认证 /
+ * 103xx 权限 / 104xx 资源 / 105xx 流控）。
+ * 前端通过此常量对错误码进行类型化判断和文案映射。
  */
-export const HTTP_STATUS = {
-  UNAUTHORIZED: 401,
-  FORBIDDEN: 403,
+
+/**
+ * 后端业务错误码（与 framework4j ApiCode 对应）
+ */
+export const ApiErrorCode = {
+  // 成功
+  SUCCESS: 0,
+
+  // 系统错误 (10000-10999)
+  SYSTEM_ERROR: 10001,
+  SERVICE_UNAVAILABLE: 10002,
+  SERVICE_TIMEOUT: 10003,
+
+  // 参数错误 (10100-10199)
+  INVALID_PARAMETER: 10100,
+  REQUIRED_PARAMETER_MISSING: 10101,
+  PARAMETER_FORMAT_ERROR: 10102,
+
+  // 认证授权 (10200-10299)
+  UNAUTHORIZED: 10200,
+  TOKEN_EXPIRED: 10201,
+  TOKEN_INVALID: 10202,
+  ACCOUNT_DISABLED: 10204,
+
+  // 权限 (10300-10399)
+  FORBIDDEN: 10300,
+
+  // 资源 (10400-10499)
+  RESOURCE_NOT_FOUND: 10400,
+  DATA_ALREADY_EXISTS: 10401,
+  DATA_STATUS_CONFLICT: 10402,
+
+  // 限流 (10500-10599)
+  RATE_LIMIT_EXCEEDED: 10500,
+  DUPLICATE_SUBMISSION: 10501,
+  THIRD_PARTY_ERROR: 10502,
 } as const
 
-/** 信封字段级错误（101xx 参数校验时 error[] 非空） */
+export type ApiErrorCodeType = typeof ApiErrorCode[keyof typeof ApiErrorCode]
+
+/**
+ * HTTP 状态码常量
+ */
+export const HTTP_STATUS = {
+  OK: 200,
+  BAD_REQUEST: 400,
+  UNAUTHORIZED: 401,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  INTERNAL_SERVER_ERROR: 500,
+  BAD_GATEWAY: 502,
+  SERVICE_UNAVAILABLE: 503,
+  GATEWAY_TIMEOUT: 504,
+} as const
+
+/**
+ * 单条字段级校验错误 (来自后端 ApiResponse.error[].field / message).
+ */
 export interface ApiFieldError {
-  field?: string
-  message?: string
+  /** 字段路径 (如 "code", "name") */
+  field: string
+  /** 字段级错误码 (FORMAT_INVALID / REQUIRED / 等) */
+  code?: string
+  /** 可读描述 */
+  message: string
+  /** 拒绝值 (用于给前端回显哪个值不对) */
+  rejectedValue?: unknown
 }
 
-/** 解析后的业务错误（信封 code != 0 或 HTTP 4xx/5xx） */
+/**
+ * 统一的 API 错误对象
+ * <p>
+ * axios 拦截器将 HTTP 错误 / 业务错误统一转换为 ApiError 抛出。
+ * 业务层通过 try-catch 捕获后，调用 handleError() 统一提示。
+ */
 export class ApiError extends Error {
-  readonly code: number
-  readonly httpStatus?: number
-  readonly fieldErrors: ApiFieldError[]
-  readonly traceId?: string
+  /** 业务错误码（来自后端 ApiResponse.code） */
+  public readonly code: number
+  /** HTTP 状态码（仅在 HTTP 错误时有值） */
+  public readonly status?: number
+  /** 是否为静默请求（true 则 handleError 不提示） */
+  public silent: boolean
+  /** 链路追踪 ID (来自后端响应 trace_id / X-Trace-Id), 用于日志关联 */
+  public readonly traceId?: string
+  /** 字段级错误详情 (来自后端 ApiResponse.error[]), 用于 UI 展示具体哪个字段错了 */
+  public readonly details?: ApiFieldError[]
 
-  constructor(code: number, message: string, opts: { httpStatus?: number; fieldErrors?: ApiFieldError[]; traceId?: string } = {}) {
+  constructor(
+    code: number,
+    message: string,
+    options: {
+      status?: number
+      silent?: boolean
+      traceId?: string
+      details?: ApiFieldError[]
+    } = {}
+  ) {
     super(message)
     this.name = 'ApiError'
     this.code = code
-    this.httpStatus = opts.httpStatus
-    this.fieldErrors = opts.fieldErrors ?? []
-    this.traceId = opts.traceId
+    this.status = options.status
+    this.silent = options.silent ?? false
+    this.traceId = options.traceId
+    this.details = options.details
   }
 
-  /** 401 类：需要刷新 token 或跳登录 */
-  get isAuthError(): boolean {
-    return this.code >= 10200 && this.code < 10300
+  /** 是否为业务错误（来自后端的 code） */
+  isBusinessError(): boolean {
+    return this.status === undefined
   }
 
-  /** 403 类：无权限（v1.4.1 角色校验 fail-closed 也走 10300） */
-  get isForbidden(): boolean {
-    return this.code >= 10300 && this.code < 10400
+  /** 是否为 HTTP 错误（如 401、500） */
+  isHttpError(): boolean {
+    return this.status !== undefined
   }
-}
 
-/** 已知错误码文案（message 为兜底显示原文）。 */
-const CODE_MESSAGES: Record<number, string> = {
-  0: '操作成功',
-  10001: '系统繁忙，请稍后重试',
-  10100: '请求参数错误',
-  10200: '未登录或令牌缺失',
-  10201: '令牌已过期',
-  10202: '令牌无效',
-  10300: '没有操作权限',
-  10400: '资源不存在',
-  10401: '数据已存在（唯一冲突）',
-  10402: '当前状态不允许此操作',
-  10500: '操作过于频繁，请稍后再试',
-  10501: '请勿重复提交',
-}
-
-export function messageForCode(code: number, fallback?: string): string {
-  return CODE_MESSAGES[code] ?? fallback ?? `请求失败（code=${code}）`
+  /** 是否为认证失败（需要跳登录） */
+  isAuthError(): boolean {
+    return (
+      this.status === HTTP_STATUS.UNAUTHORIZED ||
+      this.code === ApiErrorCode.UNAUTHORIZED ||
+      this.code === ApiErrorCode.TOKEN_EXPIRED ||
+      this.code === ApiErrorCode.TOKEN_INVALID
+    )
+  }
 }

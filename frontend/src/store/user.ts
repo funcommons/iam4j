@@ -1,88 +1,138 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { ref, computed } from 'vue'
+import { logger } from '@/utils'
 import { login as loginApi, type LoginPayload } from '@/api/auth'
-import { logger } from '@/utils/logger'
+
+/**
+ * iam4j 控制台操作员会话。
+ *
+ * 与账密站点不同点:
+ *  - 凭据是 operator_key（运维下发的操作员密钥），无手机号/密码
+ *  - 后端只发 access token（WEB 策略），无 refresh 端点 → 到期由 401 拦截器清态重登
+ *  - 无 /users/me 端点 → userInfo 由登录响应本地合成（uid=0 操作员 + roles）
+ */
 
 const ACCESS_TOKEN_KEY = 'iam4j:access_token'
 const ROLES_KEY = 'iam4j:roles'
 
-function readRoles(): string[] {
+function readJsonArray(key: string): string[] {
   try {
-    const v = JSON.parse(localStorage.getItem(ROLES_KEY) || '[]')
-    return Array.isArray(v) ? v : []
+    const raw = localStorage.getItem(key)
+    const parsed = raw ? JSON.parse(raw) : null
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : []
   } catch {
     return []
   }
 }
 
+export interface OperatorInfo {
+  id: string
+  name: string
+  avatar: string
+  roles: string[]
+  /** AppLayout / /dev 守卫用的管理员标记（操作员恒为 true） */
+  ops: boolean
+}
+
+export const OPERATOR_ROLES = ['SUPER_ADMIN', 'PLATFORM_ADMIN', 'ACCOUNT_ADMIN'] as const
+
 export const useUserStore = defineStore('user', () => {
+  // State
+  const userInfo = ref<OperatorInfo | null>(null)
+  const loading = ref(false)
   const accessToken = ref<string>(localStorage.getItem(ACCESS_TOKEN_KEY) || '')
-  const roles = ref<string[]>(readRoles())
-  const expiresIn = ref<number>(0)
+  const roles = ref<string[]>(readJsonArray(ROLES_KEY))
 
-  const hasToken = computed(() => accessToken.value.length > 0)
-  const isLoggedIn = computed(() => hasToken.value)
-  const can = computed(() => (role: string) => roles.value.includes(role))
+  // Getters
+  const isLoggedIn = computed(() => !!accessToken.value && !!userInfo.value)
+  const hasToken = computed(() => !!accessToken.value)
+  const userName = computed(() => userInfo.value?.name ?? '')
+  const userAvatar = computed(() => userInfo.value?.avatar ?? '')
 
-  function persist(token: string, tokenRoles: string[]) {
+  /** 是否具备任一所需角色（SUPER_ADMIN 全通） */
+  function can(...required: string[]): boolean {
+    if (roles.value.includes('SUPER_ADMIN')) return true
+    return required.some((r) => roles.value.includes(r))
+  }
+
+  function persistSession(token: string, sessionRoles: string[]) {
     accessToken.value = token
-    roles.value = tokenRoles
+    roles.value = sessionRoles
     try {
       localStorage.setItem(ACCESS_TOKEN_KEY, token)
-      localStorage.setItem(ROLES_KEY, JSON.stringify(tokenRoles))
-    } catch {
-      logger.warn('localStorage 不可用，token 仅保存在内存')
-    }
-  }
-
-  async function login(payload: LoginPayload): Promise<void> {
-    const result = await loginApi(payload)
-    persist(result.access_token, result.roles ?? [])
-    expiresIn.value = Number(result.expires_in) || 0
-    // 登录成功后才记住 operator key（失败不落存储）
-    rememberOperatorKey(payload.operator_key)
-  }
-
-  /**
-   * 401 单飞刷新的承接点：iam4j 控制台 token 为 operator-key 换发的长时 token
-   * （无 refresh token 家族），刷新 = 用记住的 operator-key 重新登录。
-   */
-  const operatorKey = ref<string>(sessionStorage.getItem('iam4j:operator_key') || '')
-
-  /** 仅内存 + sessionStorage（会话级）；登录成功后由 login() 调用 */
-  function rememberOperatorKey(key: string) {
-    operatorKey.value = key
-    try {
-      sessionStorage.setItem('iam4j:operator_key', key)
-    } catch {
-      /* ignore */
-    }
-  }
-
-  async function refreshAccessToken(): Promise<string> {
-    if (!operatorKey.value) {
-      throw new Error('无可用 operator key，无法续期')
-    }
-    const result = await loginApi({ operator_key: operatorKey.value, roles: roles.value.length ? roles.value : undefined })
-    persist(result.access_token, result.roles ?? [])
-    return result.access_token
+      localStorage.setItem(ROLES_KEY, JSON.stringify(sessionRoles))
+    } catch { /* localStorage 不可用, 内存态兜底 */ }
   }
 
   function clearAuth() {
     accessToken.value = ''
     roles.value = []
+    userInfo.value = null
     try {
       localStorage.removeItem(ACCESS_TOKEN_KEY)
       localStorage.removeItem(ROLES_KEY)
-      sessionStorage.removeItem('iam4j:operator_key')
-      operatorKey.value = ''
-    } catch {
-      /* ignore */
+    } catch { /* noop */ }
+  }
+
+  /**
+   * AppLayout 挂载时调用。无 /users/me 端点：
+   * 有 token 时从本地 roles 合成操作员信息，保持布局层调用约定不变。
+   */
+  function fetchUserInfo() {
+    if (!accessToken.value) return
+    loading.value = true
+    try {
+      userInfo.value = {
+        id: '0',
+        name: '控制台操作员',
+        avatar: '',
+        roles: [...roles.value],
+        ops: true,
+      }
+    } finally {
+      loading.value = false
     }
   }
 
+  /** 操作员登录（POST /v1/auth/login；10204 密钥无效等由调用方 catch） */
+  async function login(payload: LoginPayload) {
+    const result = await loginApi(payload)
+    // 后端 SNAKE_CASE: access_token / roles
+    const sessionRoles = Array.isArray(result?.roles) ? result.roles : []
+    persistSession(result?.access_token ?? '', sessionRoles)
+    userInfo.value = {
+      id: '0',
+      name: '控制台操作员',
+      avatar: '',
+      roles: sessionRoles,
+      ops: true,
+    }
+    logger.log('[Login] operator session established, roles =', sessionRoles)
+  }
+
+  /** 登出（iam4j 无登出端点，仅清前端态） */
+  async function logout() {
+    clearAuth()
+  }
+
   return {
-    accessToken, roles, expiresIn, hasToken, isLoggedIn, can,
-    login, refreshAccessToken, clearAuth, rememberOperatorKey, operatorKey,
+    // State
+    userInfo,
+    loading,
+    accessToken,
+    roles,
+
+    // Getters
+    isLoggedIn,
+    hasToken,
+    userName,
+    userAvatar,
+
+    // Actions
+    can,
+    fetchUserInfo,
+    login,
+    logout,
+    clearAuth,
   }
 })

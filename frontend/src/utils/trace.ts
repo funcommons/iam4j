@@ -1,47 +1,27 @@
+import { v4 as uuidv4 } from 'uuid'
+
 /**
- * X-Trace-Id 生成与续期 — 与后端 framework4j trace 体系打通。
- * 同一标签页内复用同一 trace id（后端可串联整段操作），30 分钟滚动一次。
+ * 链路追踪 trace-id 工具。
+ * <p>
+ * 从 request.ts 抽离的独立模块 —— benefitClient（benefit4j）与 request.ts（主站壳）
+ * 共用同一 session trace-id, 保证一次会话内所有请求 trace-id 一致。
  */
-const TRACE_ID_STORAGE_KEY = 'iam4j:trace_id'
-const TRACE_TTL_MS = 30 * 60 * 1000
+export const TRACE_ID_STORAGE_KEY = 'iam4j:trace-id'
 
-function randomTraceId(): string {
-  // crypto.randomUUID 优先；退化到 Math.random（uuid v4 格式）
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
-    return crypto.randomUUID()
-  }
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0
-    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16)
-  })
-}
-
-export { TRACE_ID_STORAGE_KEY }
-
-export function getOrCreateTraceId(storage: Storage | null = safeStorage()): string {
-  if (!storage) return randomTraceId()
+/**
+ * 获取或创建当前会话的 trace-id（sessionStorage 持久, 跨请求复用）。
+ * sessionStorage 不可用 (SSR / 隐私模式) 时退化为每次新生成。
+ */
+export function getOrCreateTraceId(): string {
+  let traceId = ''
   try {
-    const raw = storage.getItem(TRACE_ID_STORAGE_KEY)
-    if (raw) {
-      const { id, ts } = JSON.parse(raw) as { id: string; ts: number }
-      if (id && Date.now() - ts < TRACE_TTL_MS) return id
-    }
+    traceId = sessionStorage.getItem(TRACE_ID_STORAGE_KEY) || ''
   } catch {
-    // 损坏数据 → 重新生成
+    // sessionStorage 不可用, 退化为每次新生成
   }
-  const next = { id: randomTraceId(), ts: Date.now() }
-  try {
-    storage.setItem(TRACE_ID_STORAGE_KEY, JSON.stringify(next))
-  } catch {
-    // 隐私模式等存储不可用 → 每次随机
+  if (!traceId) {
+    traceId = uuidv4()
+    try { sessionStorage.setItem(TRACE_ID_STORAGE_KEY, traceId) } catch { /* noop */ }
   }
-  return next.id
-}
-
-function safeStorage(): Storage | null {
-  try {
-    return typeof localStorage !== 'undefined' ? localStorage : null
-  } catch {
-    return null
-  }
+  return traceId
 }

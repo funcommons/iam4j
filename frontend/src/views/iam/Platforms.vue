@@ -1,0 +1,262 @@
+<template>
+  <div class="app-page platforms-page" data-testid="platforms-page">
+    <FcSectionHeader :title="t('iam.platforms-title')" :subtitle="t('iam.platforms-subtitle')" />
+
+    <FcFilterBar>
+      <el-form :inline="true" class="filter-form" @submit.prevent>
+        <el-form-item class="fc-form-item">
+          <el-input
+            class="fc-input"
+            v-model="keyword"
+            data-testid="platforms-keyword"
+            :placeholder="t('iam.platforms-keyword-placeholder')"
+            clearable
+            style="width: 220px"
+            @keyup.enter="search"
+          />
+        </el-form-item>
+        <el-form-item class="fc-form-item">
+          <FcButton type="primary" data-testid="platforms-search" :loading="loading" @click="search">
+            <i class="ri-search-line" /> {{ t('common.search') }}
+          </FcButton>
+          <FcButton data-testid="platforms-reload" @click="reload">
+            <i class="ri-refresh-line" /> {{ t('common.reset') }}
+          </FcButton>
+          <FcButton type="primary" plain data-testid="platforms-create" @click="createVisible = true">
+            <i class="ri-add-line" /> {{ t('iam.platforms-create') }}
+          </FcButton>
+        </el-form-item>
+      </el-form>
+    </FcFilterBar>
+
+    <FcSection>
+      <el-table class="fc-table" v-loading="loading" :data="rows" data-testid="platforms-table" stripe :max-height="560">
+        <el-table-column prop="platform_id" label="platform_id" width="200">
+          <template #default="{ row }"><code class="cell-id">{{ row.platform_id }}</code></template>
+        </el-table-column>
+        <el-table-column prop="platform_type" label="type" width="150" />
+        <el-table-column prop="platform_name" :label="t('iam.platforms-name')" min-width="140" />
+        <el-table-column :label="t('iam.platforms-active')" width="100" align="center">
+          <template #default="{ row }">
+            <FcTag :color="row.is_active ? 'success' : 'gray'" size="sm">
+              {{ row.is_active ? t('iam.platforms-enabled') : t('iam.platforms-disabled') }}
+            </FcTag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="bind_count_limit" :label="t('iam.platforms-bind-limit')" width="100" align="center" />
+        <el-table-column prop="remark" :label="t('iam.platforms-remark')" min-width="120" show-overflow-tooltip />
+        <el-table-column :label="t('iam.platforms-created-at')" min-width="160">
+          <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
+        </el-table-column>
+        <el-table-column :label="t('common.actions')" width="170" fixed="right">
+          <template #default="{ row }">
+            <FcButton link type="primary" @click="toggle(row)">
+              {{ row.is_active ? t('iam.platforms-disable') : t('iam.platforms-enable') }}
+            </FcButton>
+            <FcButton link type="primary" @click="openAudit(row)">{{ t('iam.platforms-audit') }}</FcButton>
+          </template>
+        </el-table-column>
+        <template #empty><FcEmpty /></template>
+      </el-table>
+
+      <div class="pager-bar">
+        <FcPagination
+          v-model:current-page="pagination.page"
+          v-model:page-size="pagination.size"
+          :total="total"
+          :page-sizes="[10, 20, 50, 100]"
+          layout="total, sizes, prev, pager, next, jumper"
+          @size-change="onSize"
+          @current-change="onPage"
+        />
+      </div>
+    </FcSection>
+
+    <!-- 新建平台 -->
+    <FcDialog v-model:open="createVisible" :title="t('iam.platforms-create')" width="480px">
+      <el-form :model="form" label-width="110px">
+        <el-form-item class="fc-form-item" label="platform_type" required>
+          <el-input class="fc-input" v-model="form.platformType" data-testid="platforms-create-type" :placeholder="t('iam.platforms-type-rule')" />
+        </el-form-item>
+        <el-form-item class="fc-form-item" :label="t('iam.platforms-name')" required>
+          <el-input class="fc-input" v-model="form.platformName" data-testid="platforms-create-name" maxlength="100" />
+        </el-form-item>
+        <el-form-item class="fc-form-item" :label="t('iam.platforms-bind-limit')">
+          <el-input class="fc-input"-number v-model="form.bindCountLimit" :min="1" :max="99" />
+        </el-form-item>
+        <el-form-item class="fc-form-item" :label="t('iam.platforms-remark')">
+          <el-input class="fc-input" v-model="form.remark" type="textarea" :rows="2" maxlength="200" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <FcButton @click="createVisible = false">{{ t('common.cancel') }}</FcButton>
+        <FcButton type="primary" data-testid="platforms-create-submit" :loading="creating" @click="doCreate">
+          {{ t('common.confirm') }}
+        </FcButton>
+      </template>
+    </FcDialog>
+
+    <!-- 审计日志抽屉 -->
+    <FcDrawer v-model:open="auditVisible" :title="t('iam.platforms-audit-title')" direction="rtl" size="480px">
+      <div v-if="auditPlatform" class="audit-platform">
+        {{ auditPlatform.platform_name }}（{{ auditPlatform.platform_type }}）
+      </div>
+      <el-table class="fc-table" :data="auditLogs" size="small" border v-loading="auditLoading">
+        <el-table-column prop="action" label="action" width="130" />
+        <el-table-column prop="operator_id" label="operator" width="100" />
+        <el-table-column prop="created_at" :label="t('iam.platforms-created-at')" min-width="150">
+          <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
+        </el-table-column>
+        <template #empty><FcEmpty /></template>
+      </el-table>
+    </FcDrawer>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import {
+  FcSectionHeader, FcSection, FcFilterBar, FcButton, FcTag, FcEmpty,
+  FcDialog, FcDrawer, FcPagination, toast,
+} from '@/components/sdk'
+import { adminListPlatforms, createPlatform, listPlatformAuditLogs, togglePlatform } from '@/api/platform'
+import type { PlatformAdminDto, PlatformAuditLogDto } from '@/api/types'
+
+defineOptions({ name: 'ConsolePlatforms' })
+
+const { t } = useI18n()
+
+const rows = ref<PlatformAdminDto[]>([])
+const total = ref(0)
+const loading = ref(false)
+const keyword = ref('')
+const pagination = reactive({ page: 1, size: 20 })
+
+const createVisible = ref(false)
+const creating = ref(false)
+const form = reactive({ platformType: '', platformName: '', bindCountLimit: 1, remark: '' })
+
+const auditVisible = ref(false)
+const auditLoading = ref(false)
+const auditLogs = ref<PlatformAuditLogDto[]>([])
+const auditPlatform = ref<PlatformAdminDto | null>(null)
+
+const formatDate = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '-')
+
+async function reload() {
+  loading.value = true
+  try {
+    const vo = await adminListPlatforms(pagination.page, pagination.size, keyword.value.trim() || undefined)
+    rows.value = vo?.records ?? []
+    total.value = Number(vo?.total ?? 0)
+  } catch (e: unknown) {
+    toast.error(e instanceof Error ? e.message : t('iam.action-failed'))
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(() => void reload())
+
+function search() {
+  pagination.page = 1
+  void reload()
+}
+
+function onPage(p: number) {
+  pagination.page = p
+  void reload()
+}
+
+function onSize(s: number) {
+  pagination.size = s
+  pagination.page = 1
+  void reload()
+}
+
+async function doCreate() {
+  if (!/^[a-z][a-z0-9_]{1,49}$/.test(form.platformType) || !form.platformName.trim()) {
+    toast.warning(t('iam.platforms-create-invalid'))
+    return
+  }
+  creating.value = true
+  try {
+    const p = await createPlatform({
+      platform_type: form.platformType,
+      platform_name: form.platformName.trim(),
+      bind_count_limit: form.bindCountLimit,
+      remark: form.remark.trim() || undefined,
+    })
+    toast.success(`${t('iam.platforms-created')}: ${p.platform_id}`)
+    createVisible.value = false
+    form.platformType = ''
+    form.platformName = ''
+    form.remark = ''
+    void reload()
+  } catch (e: unknown) {
+    toast.error(e instanceof Error ? e.message : t('iam.platforms-create-failed'))
+  } finally {
+    creating.value = false
+  }
+}
+
+async function toggle(row: PlatformAdminDto) {
+  try {
+    await togglePlatform(row.platform_id, !row.is_active)
+    toast.success(row.is_active ? t('iam.platforms-disabled-toast') : t('iam.platforms-enabled-toast'))
+    void reload()
+  } catch (e: unknown) {
+    toast.error(e instanceof Error ? e.message : t('iam.action-failed'))
+  }
+}
+
+async function openAudit(row: PlatformAdminDto) {
+  auditPlatform.value = row
+  auditVisible.value = true
+  auditLoading.value = true
+  auditLogs.value = []
+  try {
+    const vo = await listPlatformAuditLogs(1, 50, row.platform_id)
+    auditLogs.value = vo?.records ?? []
+  } catch (e: unknown) {
+    toast.error(e instanceof Error ? e.message : t('iam.action-failed'))
+  } finally {
+    auditLoading.value = false
+  }
+}
+</script>
+
+<style scoped lang="scss">
+.platforms-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-block-mb);
+  min-width: 0;
+}
+.filter-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  :deep(.el-form-item) { margin-bottom: 8px; margin-right: 12px; }
+}
+.cell-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  padding: 1px 6px;
+  background: var(--app-bg-muted, #f5f5f7);
+  border-radius: 4px;
+  color: var(--app-text);
+}
+.pager-bar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 4px 0;
+}
+.audit-platform {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--app-text);
+  margin-bottom: 10px;
+}
+</style>

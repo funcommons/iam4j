@@ -1,58 +1,112 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { useUserStore } from '../user'
+import { useUserStore } from '@/store/user'
+import * as authApi from '@/api/auth'
 
-// mock 登录 API（不依赖网络）
+// 操作员会话 store — 登录/持久化/角色判定
 vi.mock('@/api/auth', () => ({
-  login: vi.fn(async (payload: { operator_key: string }) => {
-    if (payload.operator_key === 'good-key') {
-      return { access_token: 'tok-1', expires_in: 7200, token_type: 'Bearer', roles: ['PLATFORM_ADMIN'] }
-    }
-    const e = new Error('bad') as Error & { code?: number }
-    e.code = 10204
-    throw e
-  }),
+  login: vi.fn(),
 }))
 
-describe('useUserStore', () => {
+const loginMock = vi.mocked(authApi.login)
+
+describe('useUserStore — iam4j 操作员会话', () => {
   beforeEach(() => {
     localStorage.clear()
-    sessionStorage.clear()
     setActivePinia(createPinia())
+    loginMock.mockReset()
   })
 
-  it('login 成功后持久化 token 与 roles', async () => {
-    const s = useUserStore()
-    await s.login({ operator_key: 'good-key' })
-    expect(s.accessToken).toBe('tok-1')
-    expect(s.roles).toEqual(['PLATFORM_ADMIN'])
+  it('登录成功: token + roles 持久化, userInfo 本地合成', async () => {
+    loginMock.mockResolvedValue({
+      access_token: 'tok-1',
+      expires_in: 7200,
+      token_type: 'Bearer',
+      roles: ['PLATFORM_ADMIN'],
+    })
+
+    const store = useUserStore()
+    await store.login({ operator_key: 'k', roles: ['PLATFORM_ADMIN'] })
+
+    expect(store.accessToken).toBe('tok-1')
+    expect(store.roles).toEqual(['PLATFORM_ADMIN'])
+    expect(store.userInfo?.ops).toBe(true)
+    expect(store.userInfo?.id).toBe('0')
     expect(localStorage.getItem('iam4j:access_token')).toBe('tok-1')
-    expect(s.isLoggedIn).toBe(true)
-    expect(s.can('PLATFORM_ADMIN')).toBe(true)
-    expect(s.can('ACCOUNT_ADMIN')).toBe(false)
+    expect(JSON.parse(localStorage.getItem('iam4j:roles')!)).toEqual(['PLATFORM_ADMIN'])
   })
 
-  it('refreshAccessToken 用记住的 operator-key 重登（单飞承接点）', async () => {
-    const s = useUserStore()
-    s.rememberOperatorKey('good-key')
-    const token = await s.refreshAccessToken()
-    expect(token).toBe('tok-1')
-    expect(s.accessToken).toBe('tok-1')
+  it('roles 数组缺省/异常时兜底为空且不崩', async () => {
+    loginMock.mockResolvedValue({
+      access_token: 'tok-2',
+      expires_in: 7200,
+      token_type: 'Bearer',
+      roles: [] as string[],
+    })
+
+    const store = useUserStore()
+    await store.login({ operator_key: 'k' })
+    expect(store.roles).toEqual([])
+    expect(store.accessToken).toBe('tok-2')
   })
 
-  it('无 operator key 时 refresh 抛错', async () => {
-    const s = useUserStore()
-    await expect(s.refreshAccessToken()).rejects.toThrow('operator key')
+  it('can(): SUPER_ADMIN 全通, 其余按角色匹配', () => {
+    const store = useUserStore()
+
+    store.roles = ['PLATFORM_ADMIN']
+    expect(store.can('PLATFORM_ADMIN')).toBe(true)
+    expect(store.can('ACCOUNT_ADMIN')).toBe(false)
+    expect(store.can('ACCOUNT_ADMIN', 'PLATFORM_ADMIN')).toBe(true)
+
+    store.roles = ['SUPER_ADMIN']
+    expect(store.can('ACCOUNT_ADMIN')).toBe(true)
+    expect(store.can('PLATFORM_ADMIN')).toBe(true)
+
+    store.roles = []
+    expect(store.can('PLATFORM_ADMIN')).toBe(false)
   })
 
-  it('clearAuth 清空内存与存储', async () => {
-    const s = useUserStore()
-    s.rememberOperatorKey('good-key')
-    await s.login({ operator_key: 'good-key' })
-    s.clearAuth()
-    expect(s.hasToken).toBe(false)
-    expect(s.roles).toEqual([])
+  it('clearAuth: 清内存态 + localStorage', async () => {
+    loginMock.mockResolvedValue({
+      access_token: 'tok-3',
+      expires_in: 7200,
+      token_type: 'Bearer',
+      roles: ['ACCOUNT_ADMIN'],
+    })
+    const store = useUserStore()
+    await store.login({ operator_key: 'k' })
+
+    store.clearAuth()
+    expect(store.accessToken).toBe('')
+    expect(store.roles).toEqual([])
+    expect(store.userInfo).toBeNull()
     expect(localStorage.getItem('iam4j:access_token')).toBeNull()
-    expect(sessionStorage.getItem('iam4j:operator_key')).toBeNull()
+    expect(localStorage.getItem('iam4j:roles')).toBeNull()
+  })
+
+  it('fetchUserInfo: 无 /users/me 端点, 由本地 roles 合成操作员', () => {
+    const store = useUserStore()
+    store.accessToken = 'tok-4'
+    store.roles = ['PLATFORM_ADMIN']
+
+    store.fetchUserInfo()
+    expect(store.userInfo).not.toBeNull()
+    expect(store.userInfo?.name).toBeTruthy()
+    expect(store.userInfo?.ops).toBe(true)
+  })
+
+  it('fetchUserInfo: 无 token 时不合成', () => {
+    const store = useUserStore()
+    store.fetchUserInfo()
+    expect(store.userInfo).toBeNull()
+  })
+
+  it('localStorage 恢复: 刷新后 roles 从存储读回 (非法 JSON 兜底空)', () => {
+    localStorage.setItem('iam4j:access_token', 'tok-5')
+    localStorage.setItem('iam4j:roles', JSON.stringify(['SUPER_ADMIN']))
+    const store = useUserStore()
+    expect(store.hasToken).toBe(true)
+    expect(store.roles).toEqual(['SUPER_ADMIN'])
+    expect(store.can('PLATFORM_ADMIN')).toBe(true)
   })
 })

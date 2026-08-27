@@ -1,36 +1,53 @@
 import { ref, shallowRef, type Ref } from 'vue'
 
 /**
- * 异步三态（loading/error/data）+ 手动重载。
- * 序号守卫：慢响应返回后不覆盖更新的数据（乱序竞态）。
+ * async 状态封装 (#7 错误边界 + 重试).
+ *
+ * 用法:
+ *   const items = useAsyncState(() => fetchItems(), { initial: [] })
+ *   items.reload()
+ *
+ *   <template v-if="items.loading.value"> ... <FcSkeleton /> ... </template>
+ *   <template v-else-if="items.error.value"> ... <Retry @click="items.reload" /> ... </template>
+ *   <template v-else> ... {{ items.data.value }} ... </template>
+ *
+ * 设计: data 用 shallowRef (避免深响应), error 单独 ref, loading 单独 ref.
+ * reload() 会重新执行 fetcher, 失败时 error 更新, 不抛 (let UI decide).
  */
-export function useAsyncState<T>(fetcher: () => Promise<T>, initial: T | null = null) {
-  const data: Ref<T | null> = shallowRef(initial)
-  const loading = ref(false)
-  const error = ref<Error | null>(null)
-  let loaded = false
-  let seq = 0
 
-  async function reload(): Promise<void> {
-    const mySeq = ++seq
+export interface AsyncStateReturn<T> {
+  data: Ref<T | undefined>
+  loading: Ref<boolean>
+  error: Ref<unknown>
+  reload(): Promise<void>
+}
+
+export interface AsyncStateOptions<T> {
+  initial?: T
+}
+
+export function useAsyncState<T>(
+  fetcher: () => Promise<T>,
+  options: AsyncStateOptions<T> = {},
+): AsyncStateReturn<T> {
+  const data = shallowRef<T | undefined>(options.initial)
+  const loading = ref(false)
+  const error = ref<unknown>(null)
+
+  async function reload() {
     loading.value = true
     error.value = null
     try {
-      const result = await fetcher()
-      if (mySeq !== seq) return // 已有更新的请求，丢弃过期结果
-      data.value = result
-      loaded = true
+      data.value = await fetcher()
     } catch (e) {
-      if (mySeq !== seq) return
-      error.value = e instanceof Error ? e : new Error(String(e))
+      error.value = e
     } finally {
-      if (mySeq === seq) loading.value = false
+      loading.value = false
     }
   }
 
-  async function loadOnce(): Promise<void> {
-    if (!loaded) await reload()
-  }
+  // 第一次执行
+  reload()
 
-  return { data, loading, error, reload, loadOnce }
+  return { data, loading, error, reload }
 }

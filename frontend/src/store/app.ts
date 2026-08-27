@@ -1,20 +1,41 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-/** UI 态：侧栏折叠 + 语言（不含业务数据）。 */
 export const useAppStore = defineStore('app', () => {
-  const sidebarCollapsed = ref<boolean>(localStorage.getItem('iam4j:sidebar') === '1')
-  const locale = ref<string>(localStorage.getItem('iam4j:locale') || 'zh-CN')
+  // sidebarCollapsed 由 preference.ts 持有 (持久化 + AppLayout 直接读写),
+  // 不在本 store 重复维护.
+  const sidebarDrawerVisible = ref(false)
+  const loading = ref(false)
+  const globalLoading = ref(false)
 
   function toggleSidebar() {
-    sidebarCollapsed.value = !sidebarCollapsed.value
-    localStorage.setItem('iam4j:sidebar', sidebarCollapsed.value ? '1' : '0')
+    sidebarDrawerVisible.value = !sidebarDrawerVisible.value
   }
 
-  function setLocale(l: string) {
-    locale.value = l
-    localStorage.setItem('iam4j:locale', l)
+  function openDrawer() {
+    sidebarDrawerVisible.value = true
   }
 
-  return { sidebarCollapsed, locale, toggleSidebar, setLocale }
+  function closeDrawer() {
+    sidebarDrawerVisible.value = false
+  }
+
+  function setLoading(value: boolean) {
+    loading.value = value
+  }
+
+  function setGlobalLoading(value: boolean) {
+    globalLoading.value = value
+  }
+
+  return {
+    sidebarDrawerVisible,
+    loading,
+    globalLoading,
+    toggleSidebar,
+    openDrawer,
+    closeDrawer,
+    setLoading,
+    setGlobalLoading
+  }
 })

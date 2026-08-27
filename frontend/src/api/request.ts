@@ -1,193 +1,268 @@
-/**
- * 统一请求层 — 复刻 benefit4j 模式：
- *  - 6 字段信封解构（code != 0 抛 ApiError，带 error[]/trace_id）
- *  - X-Trace-Id 注入（utils/trace）
- *  - Authorization Bearer 自动注入（白名单除外）
- *  - 401 单飞刷新（并发只发一次）+ 原请求重放（HTTP 401 与信封 102xx 双路径）
- *  - 写方法自动注入 Idempotency-Key（重放保留首次的 key，framework4j-idempotency 语义）
- *  - 读取 X-Token-Expire-At 剩余秒数，< 300s 静默续期
- *  - 刷新失败 → clearAuth + 跳登录（带 redirect 回跳）
- */
-import axios, { type AxiosError, type AxiosInstance, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
+import axios, { type AxiosInstance, type AxiosRequestConfig, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 import { v4 as uuidv4 } from 'uuid'
 import { ApiError, HTTP_STATUS } from '@/api/errorCodes'
 import type { ApiFieldError } from '@/api/errorCodes'
-import { getOrCreateTraceId } from '@/utils/trace'
+import { getOrCreateTraceId, TRACE_ID_STORAGE_KEY } from '@/utils/trace'
+import router from '@/router'
+import i18n from '@/locales'
+import { logger } from '@/utils'
+import { installDevMock } from '@/mock/dev-interceptor'
 
-const BASE_URL = '/api'
+const t = i18n.global.t
+
+// API 基础配置
+// 开发环境走 /api 代理（vite rewrite 剥掉前缀 → 后端 /v1/*），生产由网关转发
+const BASE_URL = ''
 const TIMEOUT = 30000
+
 const WRITE_METHODS = new Set(['post', 'put', 'patch', 'delete'])
-const REFRESH_THRESHOLD_SECONDS = 300
 
-/** 不注入 Bearer、不触发 401 刷新的公开路径 */
-const AUTH_PUBLIC_PATHS = new Set(['/v1/auth/login'])
+// 鉴权白名单 (不注入 Bearer Token, 不触发 401 跳登录)
+// iam4j 后端唯一的公开端点是操作员登录
+const AUTH_PUBLIC_PATHS = new Set([
+  '/api/v1/auth/login',
+])
 
-export interface Envelope<T> {
-  code: number
-  message: string
-  data: T | null
-  error?: ApiFieldError[] | null
-  trace_id?: string
-  timestamp?: number
+/**
+ * 懒加载 userStore (避免循环依赖: store 引用 api, api 引用 store)
+ * iam4j 无 refresh token 端点（操作员 access token 到期重登），故此处只暴露读 token / 清态
+ */
+let userStoreGetter: (() => { accessToken: string; hasToken: boolean; clearAuth: () => void }) | null = null
+export function setUserStoreGetter(getter: typeof userStoreGetter) {
+  userStoreGetter = getter
 }
 
-/** userStore 懒注入（避免 store↔api 循环依赖） */
-export interface AuthStoreLike {
-  accessToken: string
-  refreshAccessToken: () => Promise<string>
-  clearAuth: () => void
-  hasToken: boolean
-}
-let authStoreGetter: (() => AuthStoreLike | null) | null = null
-export function setAuthStoreGetter(getter: () => AuthStoreLike | null) {
-  authStoreGetter = getter
-}
-
-/** 路由跳转懒注入（request.ts 不静态 import router，避免环）；回调自行读取当前路径 */
-let redirectToLogin: (() => void) | null = null
-export function setRedirectToLogin(fn: () => void) {
-  redirectToLogin = fn
-}
-
-function kickToLogin() {
-  authStoreGetter?.()?.clearAuth()
-  redirectToLogin?.()
-}
-
-/** 401 刷新单飞锁 */
-let refreshPromise: Promise<string> | null = null
-function refreshSingleFlight(): Promise<string> {
-  const store = authStoreGetter?.()
-  if (!store || !store.hasToken) return Promise.reject(new ApiError(10200, '未登录'))
-  if (!refreshPromise) {
-    refreshPromise = store.refreshAccessToken().finally(() => {
-      refreshPromise = null
-    })
-  }
-  return refreshPromise
-}
-
+// 创建 Axios 实例
 const request: AxiosInstance = axios.create({
   baseURL: BASE_URL,
   timeout: TIMEOUT,
-  headers: { 'Content-Type': 'application/json' },
+  headers: {
+    'Content-Type': 'application/json'
+  }
 })
 
-request.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-  config.headers.set('X-Trace-Id', getOrCreateTraceId())
-  const path = (config.url ?? '').split('?')[0]
-  const store = authStoreGetter?.()
-  if (store?.accessToken && !AUTH_PUBLIC_PATHS.has(path)) {
-    config.headers.set('Authorization', `Bearer ${store.accessToken}`)
-  }
-  if (WRITE_METHODS.has(config.method ?? '') && !config.headers.get('Idempotency-Key')) {
-    config.headers.set('Idempotency-Key', uuidv4())
-  }
-  return config
-})
-
-/** 从信封/HTTP 错误构造 ApiError */
-function toApiError(envelope: Partial<Envelope<unknown>> | undefined, httpStatus: number, axiosMessage: string): ApiError {
-  const code = envelope?.code ?? (httpStatus === HTTP_STATUS.UNAUTHORIZED ? 10200 : httpStatus === HTTP_STATUS.FORBIDDEN ? 10300 : 10001)
-  const message = envelope?.message || axiosMessage || '请求失败'
-  return new ApiError(code, message, {
-    httpStatus,
-    fieldErrors: envelope?.error ?? [],
-    traceId: envelope?.trace_id,
-  })
+// dev-only mock 拦截器 (build 时被 Vite tree-shake 掉)
+// 必须在业务 response 拦截器之前注册: axios 响应拦截器按注册顺序执行, 否则业务拦截器
+// 会先把 response 解构成 raw data, mock 拿到的 response.config 就是 undefined.
+//
+// 显式开启才生效 (默认关闭, 保证 e2e / 联调走真后端):
+//   - 打开 http://localhost:<port>/login?devmock=1  → 写 localStorage 开关
+//   - 或控制台执行 localStorage.setItem('iam4j:dev-mock', '1')
+if (import.meta.env.DEV && typeof localStorage !== 'undefined' && localStorage.getItem('iam4j:dev-mock') === '1') {
+  installDevMock(request)
 }
 
-/** 公共：需要时单飞刷新并重放原请求（仅一次）。刷新失败清凭证 + 跳登录，抛原错误。 */
-async function refreshAndReplay<T>(original: InternalAxiosRequestConfig, apiError: ApiError): Promise<AxiosResponse<T>> {
-  const retried = original as InternalAxiosRequestConfig & { _retried?: boolean }
-  const path = (retried.url ?? '').split('?')[0]
-  if (AUTH_PUBLIC_PATHS.has(path)) {
-    // 公开端点（如登录失败 10204）不是会话过期，不清凭证不跳转
-    throw apiError
-  }
-  if (retried._retried || !authStoreGetter?.()?.hasToken) {
-    kickToLogin()
-    throw apiError
-  }
-  retried._retried = true
-  try {
-    await refreshSingleFlight()
-  } catch {
-    kickToLogin()
-    throw apiError
-  }
-  return request<T>(retried)
-}
-
-request.interceptors.response.use(
-  async (resp) => {
-    const env = resp.data as Envelope<unknown>
-    // 非信封响应（如 actuator）直接透传
-    if (env === null || typeof env !== 'object' || typeof (env as Envelope<unknown>).code !== 'number') {
-      return resp
+// 请求拦截器
+request.interceptors.request.use(
+  (config: InternalAxiosRequestConfig) => {
+    // FormData 上传时必须让 axios 自动加 multipart/form-data + boundary
+    // 全局默认 Content-Type: application/json 会让 axios 把 FormData 序列化成 JSON 字符串
+    // 这里按 data 类型动态调整: FormData → 删 Content-Type, 其他 → 强制 application/json
+    if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+      config.headers.delete('Content-Type')
+    } else if (!config.headers.has('Content-Type') && !(config.data instanceof URLSearchParams)) {
+      config.headers.set('Content-Type', 'application/json')
     }
-    if (env.code !== 0) {
-      const apiError = toApiError(env, resp.status, '')
-      // HTTP 200 信封里的 102xx（后端 GlobalExceptionHandler 模式）同样走刷新重放
-      if (apiError.isAuthError) {
-        return refreshAndReplay(resp.config, apiError)
+
+    // 注入 Bearer Token (除鉴权公开接口外)
+    const url = config.url || ''
+    const isAuthPublic = AUTH_PUBLIC_PATHS.has(url) || url.includes('/api/v1/auth/')
+    if (userStoreGetter) {
+      const store = userStoreGetter()
+      if (store.accessToken && !isAuthPublic) {
+        config.headers.set('Authorization', `Bearer ${store.accessToken}`)
       }
-      throw apiError
     }
-    // X-Token-Expire-At 主动续期（剩余 < 5min 后台刷新，不阻塞本次响应）
-    maybeSilentRefresh(resp.headers?.['x-token-expire-at'])
-    return { ...resp, data: env.data }
-  },
-  async (error: AxiosError<Envelope<unknown>>) => {
-    const status = error.response?.status ?? 0
-    const env = error.response?.data
-    const apiError = toApiError(env, status, error.message)
 
-    // HTTP 401 或信封 102xx → 单飞刷新后重放一次
-    const original = error.config as InternalAxiosRequestConfig | undefined
-    if (original && (status === HTTP_STATUS.UNAUTHORIZED || apiError.isAuthError)) {
-      return refreshAndReplay(original, apiError)
+    // 链路追踪: 同一会话保持 trace_id, 方便前后端日志串联
+    config.headers.set('X-Trace-Id', getOrCreateTraceId())
+
+    // 写操作幂等性: 同一 key 重试时, 后端可识别并返回首次结果 (防止重复提交)
+    if (config.method && WRITE_METHODS.has(config.method.toLowerCase())) {
+      config.headers.set('Idempotency-Key', uuidv4())
     }
-    if (status === HTTP_STATUS.UNAUTHORIZED || apiError.isAuthError) {
-      kickToLogin()
-    }
-    throw apiError
+
+    return config
   },
+  (error) => {
+    logger.error('Request error:', error)
+    return Promise.reject(error)
+  }
 )
 
-let silentRefreshInFlight = false
-function maybeSilentRefresh(expireAtHeader: unknown) {
-  const remain = Number(expireAtHeader)
-  if (!Number.isFinite(remain) || remain >= REFRESH_THRESHOLD_SECONDS || silentRefreshInFlight) return
-  const store = authStoreGetter?.()
-  if (!store?.accessToken) return
-  silentRefreshInFlight = true
-  refreshSingleFlight()
-    .catch(() => kickToLogin())
-    .finally(() => {
-      silentRefreshInFlight = false
+/**
+ * 从 config 中读取 silent 标记
+ */
+function isSilent(config?: AxiosRequestConfig): boolean {
+  return (config as RequestConfig | undefined)?.silent === true
+}
+
+/**
+ * 从响应 (header + body) 提取 trace_id, 并写回 sessionStorage
+ * 保证后续请求继续携带同一个 trace, 整条链路日志可串联
+ */
+function captureTraceId(headers: AxiosResponse['headers'], body: { trace_id?: string } | null | undefined): string {
+  const headerVal = headers['x-trace-id'] || headers['X-Trace-Id']
+  const traceId = (typeof headerVal === 'string' ? headerVal : '') || body?.trace_id || ''
+  if (traceId) {
+    try { sessionStorage.setItem(TRACE_ID_STORAGE_KEY, traceId) } catch { /* noop */ }
+  }
+  return traceId
+}
+
+/**
+ * 响应拦截器
+ * <p>
+ * 业务错误 → throw ApiError（不弹窗，由 handleError 统一处理）
+ * HTTP 错误 → throw ApiError（带 status）
+ * 401 特殊处理：清登录态 + 跳登录页（iam4j 无 refresh，直接重登）
+ */
+request.interceptors.response.use(
+  (response: AxiosResponse) => {
+    const { data, headers } = response
+
+    // 如果响应直接是数据（无 code 字段），返回它
+    if (data === null || data === undefined || data.code === undefined) {
+      captureTraceId(headers, null)
+      return data
+    }
+
+    // 业务成功
+    if (data.code === 200 || data.code === 0) {
+      captureTraceId(headers, data)
+      return data.data
+    }
+
+    // 业务错误：转换为 ApiError
+    const errorMsg = data.message || data.msg || t('api.request-failed')
+    const traceId = captureTraceId(headers, data)
+    // framework4j 字段级错误 (param validate 失败 / 部分业务校验) -> ApiError.details
+    const details: ApiFieldError[] = Array.isArray(data.error)
+      ? data.error
+          .filter((e: any) => e != null && typeof e.message === 'string')
+          .map((e: any) => ({
+            field: typeof e.field === 'string' ? e.field : '',
+            code: typeof e.code === 'string' ? e.code : undefined,
+            message: e.message,
+            rejectedValue: e.rejectedValue,
+          }))
+      : []
+    const apiError = new ApiError(data.code, errorMsg, {
+      traceId,
+      details: details.length > 0 ? details : undefined,
     })
+    if (isSilent(response.config)) {
+      apiError.silent = true
+    }
+
+    // 后端 IamAuthException 走 HTTP 200 + code=102xx (见 IamAuthExceptionHandler).
+    // 认证/授权失败码视同 401: 清登录态 + 跳 /login (避免未登录用户停在首页空白态).
+    if (isAuthErrorCode(data.code) && userStoreGetter) {
+      const store = userStoreGetter()
+      if (store.hasToken) store.clearAuth()
+      redirectToLogin()
+      apiError.silent = true
+    }
+    return Promise.reject(apiError)
+  },
+  (error) => {
+    // HTTP 错误处理
+    const silent = isSilent(error.config)
+
+    // 401: iam4j 操作员 token 无 refresh 端点 → 清登录态 + 跳登录重登
+    if (error.response?.status === HTTP_STATUS.UNAUTHORIZED && userStoreGetter) {
+      const store = userStoreGetter()
+      if (store.hasToken) store.clearAuth()
+    }
+
+    if (error.response) {
+      const { status, data, headers } = error.response
+      const traceId = captureTraceId(headers, data)
+      let message = t('api.network-error')
+
+      switch (status) {
+        case HTTP_STATUS.BAD_REQUEST:
+          message = data?.message || t('api.bad-request')
+          break
+        case HTTP_STATUS.UNAUTHORIZED:
+          message = data?.message || t('api.unauthorized')
+          redirectToLogin()
+          break
+        case HTTP_STATUS.FORBIDDEN:
+          message = data?.message || t('api.forbidden')
+          break
+        case HTTP_STATUS.NOT_FOUND:
+          message = data?.message || t('api.not-found')
+          break
+        case HTTP_STATUS.INTERNAL_SERVER_ERROR:
+          message = data?.message || t('api.server-error')
+          break
+        default:
+          message = data?.message || `${t('api.request-failed')} (${status})`
+      }
+
+      const apiError = new ApiError(status, message, { status, silent, traceId })
+      return Promise.reject(apiError)
+    }
+
+    if (error.code === 'ECONNABORTED') {
+      const apiError = new ApiError(0, t('api.timeout'), { silent })
+      return Promise.reject(apiError)
+    }
+
+    // 其他网络错误
+    const apiError = new ApiError(0, t('api.network-error'), { silent })
+    return Promise.reject(apiError)
+  }
+)
+
+/** framework4j 102xx 认证段（10200 未认证 / 10201 过期 / 10202 无效 / 10204 密钥无效） */
+function isAuthErrorCode(code: number): boolean {
+  return code >= 10200 && code < 10300
 }
 
-/** 业务 API 使用的轻量 http（信封已解构，data 直接返回） */
+/** 跳登录页 (若路由存在) */
+function redirectToLogin() {
+  if (router.hasRoute('Login') || router.getRoutes().some(r => r.path === '/login')) {
+    const current = router.currentRoute.value
+    if (current.path !== '/login') {
+      router.push({ path: '/login', query: current.fullPath !== '/' ? { redirect: current.fullPath } : undefined })
+    }
+  }
+}
+
+/**
+ * 封装的请求方法
+ * <p>
+ * 支持 `silent: true` 选项：开启后响应拦截器不会自动弹窗，
+ * 由调用方决定如何处理错误。
+ */
+export interface RequestConfig extends AxiosRequestConfig {
+  /** 静默请求：拦截器不弹窗，由调用方 handleError 处理 */
+  silent?: boolean
+}
+
 export const http = {
-  async get<T>(url: string, params?: Record<string, unknown>): Promise<T> {
-    const r = await request.get<T>(url, { params })
-    return r.data
+  /** GET: 第二参为 query 参数（直传 ergonomics）, 第三参为 RequestConfig */
+  get<T = unknown>(url: string, params?: Record<string, unknown>, config?: RequestConfig): Promise<T> {
+    return request.get(url, { ...config, params })
   },
-  async post<T>(url: string, body?: unknown): Promise<T> {
-    const r = await request.post<T>(url, body ?? {})
-    return r.data
+
+  post<T = unknown>(url: string, data?: unknown, config?: RequestConfig): Promise<T> {
+    return request.post(url, data, config)
   },
-  async patch<T>(url: string, body?: unknown): Promise<T> {
-    const r = await request.patch<T>(url, body ?? {})
-    return r.data
+
+  put<T = unknown>(url: string, data?: unknown, config?: RequestConfig): Promise<T> {
+    return request.put(url, data, config)
   },
-  async delete<T>(url: string, body?: unknown): Promise<T> {
-    const r = await request.delete<T>(url, { data: body })
-    return r.data
+
+  delete<T = unknown>(url: string, config?: RequestConfig): Promise<T> {
+    return request.delete(url, config)
   },
+
+  patch<T = unknown>(url: string, data?: unknown, config?: RequestConfig): Promise<T> {
+    return request.patch(url, data, config)
+  }
 }
 
-export { request as axiosInstance, refreshSingleFlight }
 export default request
