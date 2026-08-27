@@ -1,0 +1,50 @@
+{
+  "name": "iam4j-admin",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "packageManager": "pnpm@9.12.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc -b --noEmit",
+    "lint": "eslint src --ext .vue,.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "test:e2e:smoke": "playwright test --project=smoke",
+    "verify": "pnpm typecheck && pnpm lint && pnpm test"
+  },
+  "dependencies": {
+    "@element-plus/icons-vue": "^2.3.2",
+    "axios": "^1.13.6",
+    "element-plus": "^2.13.3",
+    "pinia": "^3.0.4",
+    "remixicon": "^4.9.1",
+    "uuid": "^11.0.0",
+    "vue": "^3.5.25",
+    "vue-i18n": "^9.14.4",
+    "vue-router": "^4.5.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.15.0",
+    "@playwright/test": "^1.60.0",
+    "@types/node": "^22.10.0",
+    "@types/uuid": "^10.0.0",
+    "@typescript-eslint/parser": "^8.15.0",
+    "@vitejs/plugin-vue": "^5.2.0",
+    "@vue/test-utils": "^2.4.11",
+    "@vue/tsconfig": "^0.7.0",
+    "eslint": "^9.15.0",
+    "eslint-plugin-vue": "^9.32.0",
+    "jsdom": "^24.1.3",
+    "typescript": "~5.6.3",
+    "vite": "^6.0.0",
+    "vitest": "^3.2.7",
+    "vue-tsc": "^2.1.10"
+  },
+  "engines": {
+    "node": ">=20.19"
+  }
+}
