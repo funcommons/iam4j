@@ -57,6 +57,35 @@ public class OrderService {
 <dependency>
     <groupId>com.github.funcommons.framework4j</groupId>
     <artifactId>framework4j-datasource</artifactId>
-    <version>v1.1.0</version>
+    <version>v1.4.1</version>
 </dependency>
 ```
+
+## MyBatis Plus 内置插件
+
+| 插件 | 默认 | 开启方式 |
+|---|---|---|
+| 分页 | ✅ 加载 | 默认 |
+| 防全表更新 | ✅ 加载 | 默认 |
+| 乐观锁 | ❌ | `mybatis-plus-plugins.optimistic-lock: true` |
+| 多租户 | ❌ | `mybatis-plus-plugins.data-permission: true` + TenantLineHandler Bean |
+
+```yaml
+framework4j:
+  datasource:
+    datasources:
+      default:
+        mybatis-plus-plugins:
+          pagination: true
+          block-attack: true
+          optimistic-lock: true
+```
+
+用户自定义 → `@Bean MybatisPlusInterceptor`（SDK 自动退让）
+
+## ⚠️ 依赖冲突注意事项
+
+- `mybatis-plus-jsqlparser` 为 optional 依赖，不传递
+- 消费者需内置分页插件时自行引入（版本与 mybatis-plus 对齐）
+- jsqlparser 4.x ↔ 5.x 不兼容（包路径重构），禁止混用
+- framework4j-compat-test 模块自动验证旧版兼容性

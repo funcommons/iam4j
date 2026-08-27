@@ -49,6 +49,11 @@ public class UserDO {
 - GCM Tag 校验（错误密钥/篡改 → null + warn，不返回明文）
 - `ThreadLocal<Cipher>` 复用
 
+### v1.4.0 新增
+
+- `LazyEncryptedFieldTypeHandler`：延迟初始化的加密 TypeHandler，解决 `EncryptedFieldTypeHandler` 在容器未就绪（如测试上下文）时注册失败的问题；加解密失败仍返回 null + "字段加密失败" 日志
+- `SpringContextHolder`：自动注册的 `ApplicationContextAware` Holder，静态 `SpringContextHolder.getBean(name, Type.class)` 可在非托管对象（TypeHandler 实例等）中取容器 Bean
+
 ## 配置
 
 ```yaml
@@ -64,6 +69,6 @@ framework4j:
 <dependency>
     <groupId>com.github.funcommons.framework4j</groupId>
     <artifactId>framework4j-sensitive</artifactId>
-    <version>v1.1.0</version>
+    <version>v1.4.1</version>
 </dependency>
 ```

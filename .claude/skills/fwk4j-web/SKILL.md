@@ -49,6 +49,11 @@ String traceId = TraceContext.getTraceId();  // 从 MDC / Micrometer Tracer 取
 
 响应头自动返 `X-Trace-Id`。
 
+### TraceIdMdcAutoConfiguration（v1.4.0 新增）
+
+- Servlet 过滤器（`/*`）在请求入口把 traceId 写入 MDC，日志 `%X{trace_id}` 直接可用
+- 受 `framework4j.api.trace.enabled` 控制，默认开启（`matchIfMissing=true`）；关闭：`framework4j.api.trace.enabled=false`
+
 ## Jackson 全局配置（自动生效）
 
 - `SNAKE_CASE` 命名
@@ -66,7 +71,7 @@ String traceId = TraceContext.getTraceId();  // 从 MDC / Micrometer Tracer 取
 <dependency>
     <groupId>com.github.funcommons.framework4j</groupId>
     <artifactId>framework4j-web</artifactId>
-    <version>v1.1.0</version>
+    <version>v1.4.1</version>
 </dependency>
 ```
 

@@ -10,12 +10,12 @@ metadata:
   language: zh-CN
   spec-version: v2.1
   groupId: com.github.funcommons.framework4j
-  version-available: v1.1.0
+  version-available: v1.4.1
   modules:
     - framework4j-all（聚合）
     - framework4j-api（ApiCode 错误码）
     - framework4j-web（ApiResponse 信封）
-    - framework4j-accesstoken（JWT + Refresh 家族）
+    - framework4j-accesstoken（JWT + Refresh 家族 + v1.4.1 角色鉴权 roles/anyRole）
     - framework4j-signature（HMAC 签名防重放）
     - framework4j-rate-limit（Lua 滑动窗口限流）
     - framework4j-cache（多级缓存 + 单飞防击穿）
@@ -29,7 +29,7 @@ metadata:
     - framework4j-sql-tracing（SQL trace_id）
   related-skills: [mc-java-spec, mc-api-spec, mc-java-security]
   author: funcommons
-  last-reviewed: 2026-07-09
+  last-reviewed: 2026-08-26
   examples:
     - "写一个需要登录才能访问的接口"         # → AccessToken + @RequiresToken
     - "开放 API 怎么签名防重放"             # → Signature + @RequiresSignature
@@ -82,14 +82,14 @@ metadata:
 <dependency>
     <groupId>com.github.funcommons.framework4j</groupId>
     <artifactId>framework4j-all</artifactId>
-    <version>v1.1.0</version>
+    <version>v1.4.1</version>
 </dependency>
 
 <!-- 或按需引入单模块 -->
 <dependency>
     <groupId>com.github.funcommons.framework4j</groupId>
     <artifactId>framework4j-signature</artifactId>
-    <version>v1.1.0</version>
+    <version>v1.4.1</version>
 </dependency>
 ```
 
@@ -357,6 +357,8 @@ String openId = IdObfuscator.toOpenId(123456789L);      // → "DxjWpoSI9f6Q"
 long original = IdObfuscator.fromOpenId(openId);         // → 123456789
 String prefixed = IdObfuscator.toOpenId(123456789L, "ORD"); // → "ORD_DxjWpoSI9f6Q"
 ```
+
+v1.3+ OpenID Jackson 适配重构：配置前缀 `framework4j.openid`（`support-integer` / `support-string` / `accept-numeric-fallback`，默认启用），集合字段（`List<Long>`）也支持自动转换；旧 `OpenIdTypeUtils` 移除，改用 `OpenIdTypeSupport`。详见 fwk4j-id skill。
 
 ---
 

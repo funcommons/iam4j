@@ -41,6 +41,23 @@ String prefixed = IdObfuscator.toOpenId(original, "ORD"); // → "ORD_DxjWpoSI9f
 - 固化字符集（防 JDK 版本差异）
 - MyBatis TypeHandler + Jackson Serializer 全链路适配
 
+## OpenID JSON 序列化（v1.3+ 重构）
+
+v1.3.x 起 OpenID 的 Jackson 适配重构为 `OpenIdTypeSupport`，配置前缀 `framework4j.openid`（默认 `matchIfMissing=true`，即默认启用）：
+
+```yaml
+framework4j:
+  openid:
+    enabled: true                   # 默认 true
+    support-integer: true           # Long/long 字段序列化为 OpenID 字符串
+    support-string: true            # String 字段（值为 OpenID）自动反序列化还原
+    accept-numeric-fallback: true   # 入参仍接受原始数字（兼容旧客户端）
+```
+
+- 新增 `OpenIdLongCodec`、集合/标量专用 Serializer/Deserializer（`OpenIdCollectionJsonSerializer`、`OpenIdScalarDeserializer` 等），集合字段（`List<Long>` 等）也能全链路转换
+- 旧 `OpenIdTypeUtils` 已移除，改为 `OpenIdTypeSupport`（`builder().integer(true).string(true).fallback(true).build()`）
+- `accept-numeric-fallback=false` 可强制入参只收 OpenID 字符串（更严格）
+
 ## WorkerIdStrategy
 
 | 策略 | 说明 |
@@ -65,6 +82,6 @@ framework4j:
 <dependency>
     <groupId>com.github.funcommons.framework4j</groupId>
     <artifactId>framework4j-id</artifactId>
-    <version>v1.1.0</version>
+    <version>v1.4.1</version>
 </dependency>
 ```
