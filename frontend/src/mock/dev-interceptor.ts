@@ -105,6 +105,22 @@ function pickMockResponse(config: MockConfig): unknown | undefined {
     }
   }
 
+  // ---- 统一审计（AUDIT-001）----
+  if (method === 'get' && url === '/api/v1/audit/logs') {
+    const all = [
+      { source: 'ACCOUNT', action: 'STATUS_CHANGE', target_id: '1001', actor_id: '1', summary: 'ACTIVE → FROZEN', trace_id: '', created_at: '2026-03-01T10:00:00Z' },
+      { source: 'REALNAME', action: 'LEGAL_PERSON', target_id: '1001', actor_id: '1', summary: 'PENDING', trace_id: '', created_at: '2026-03-02T11:00:00Z' },
+      { source: 'MEMBERSHIP', action: 'ROLE_CHANGE', target_id: '902', actor_id: '1', summary: '成员 → 管理员', trace_id: '', created_at: '2026-03-03T09:30:00Z' },
+      { source: 'PLATFORM', action: 'CREATE', target_id: 'p1', actor_id: '0', summary: '', trace_id: '', created_at: '2026-01-01T08:00:00Z' },
+      { source: 'CONSOLE', action: 'MEMBER_BATCH_ROLE', target_id: '1001', actor_id: '3', summary: 'SUCCESS', trace_id: 'trace-demo-1', created_at: '2026-03-04T14:00:00Z' },
+    ].filter((x) => {
+      if (params.source && x.source !== params.source) return false
+      if (params.action && !String(x.action).toLowerCase().includes(String(params.action).toLowerCase())) return false
+      return true
+    })
+    return page(all, Number(params.page ?? 1), Number(params.size ?? 20))
+  }
+
   // ---- 平台域 ----
   if (method === 'get' && url === '/api/v1/admin/third-party-platforms') {
     const kw = typeof params.keyword === 'string' ? params.keyword.toLowerCase() : ''

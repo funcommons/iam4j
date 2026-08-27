@@ -159,20 +159,77 @@
       </template>
     </FcDialog>
 
-    <!-- 批量导入（部分成功语义） -->
-    <FcDialog v-model:open="importVisible" :title="t('iam.members-batch-import')" width="520px">
+    <!-- 批量导入（部分成功语义；P2-2：文件上传 + 解析预览 + 失败行下载） -->
+    <FcDialog v-model:open="importVisible" :title="t('iam.members-batch-import')" width="640px">
       <p class="import-hint">{{ t('iam.members-import-hint') }}</p>
+      <div class="import-toolbar">
+        <el-upload
+          :auto-upload="false"
+          :show-file-list="false"
+          accept=".csv,.txt"
+          :on-change="onImportFileChange"
+          data-testid="members-import-file"
+        >
+          <FcButton plain>
+            <i class="ri-folder-upload-line" /> {{ t('iam.members-import-choose-file') }}
+          </FcButton>
+        </el-upload>
+        <FcButton link type="primary" data-testid="members-import-template" @click="downloadTemplate">
+          <i class="ri-download-line" /> {{ t('iam.members-import-template') }}
+        </FcButton>
+      </div>
       <el-input class="fc-input"
         v-model="importText"
         type="textarea"
         :rows="6"
         data-testid="members-import-text"
         :placeholder="`1001,11\n1002,12`"
+        @input="importFailures = null"
       />
+
+      <!-- 解析预览：合法/非法行实时标红 -->
+      <div v-if="previewRows.length" class="import-preview" data-testid="members-import-preview">
+        <div class="preview-summary" :class="{ warn: invalidCount > 0 }" data-testid="members-import-summary">
+          <i :class="invalidCount > 0 ? 'ri-error-warning-line' : 'ri-checkbox-circle-line'" />
+          {{ t('iam.members-import-valid-n', { n: validCount }) }}
+          <template v-if="invalidCount > 0"> · {{ t('iam.members-import-invalid-n', { n: invalidCount }) }}</template>
+        </div>
+        <el-table class="fc-table" :data="previewRows" size="small" :max-height="200"
+          :row-class-name="previewRowClass">
+          <el-table-column prop="line" label="#" width="48" />
+          <el-table-column prop="phone" :label="t('iam.members-import-col-phone')" min-width="130" />
+          <el-table-column prop="roleId" label="role_id" min-width="90" />
+          <el-table-column prop="remark" :label="t('iam.platforms-remark')" min-width="110" show-overflow-tooltip />
+          <el-table-column :label="t('iam.members-import-col-status')" width="140">
+            <template #default="{ row }">
+              <FcTag v-if="row.valid" color="success" size="sm">{{ t('iam.members-import-row-ok') }}</FcTag>
+              <span v-else class="cell-error">{{ row.error === 'phone' ? t('iam.members-import-error-phone') : t('iam.members-import-error-role') }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+
+      <!-- 部分失败明细（提交后展示，可下载） -->
+      <div v-if="importFailures && importFailures.length" class="import-failures" data-testid="members-import-failures">
+        <div class="preview-summary warn">
+          <i class="ri-close-circle-line" />
+          {{ t('iam.members-import-failures', { n: importFailures.length }) }}
+        </div>
+        <el-table class="fc-table" :data="importFailures" size="small" :max-height="160">
+          <el-table-column prop="key" :label="t('iam.members-import-col-phone')" min-width="130" />
+          <el-table-column prop="error_code" label="code" width="80" />
+          <el-table-column prop="message" :label="t('common.error')" min-width="180" show-overflow-tooltip />
+        </el-table>
+        <FcButton link type="primary" data-testid="members-import-download-failures" @click="downloadFailures">
+          <i class="ri-download-line" /> {{ t('iam.members-import-download-failures') }}
+        </FcButton>
+      </div>
+
       <template #footer>
         <FcButton @click="importVisible = false">{{ t('common.cancel') }}</FcButton>
-        <FcButton type="primary" data-testid="members-import-submit" :loading="importing" @click="doImport">
-          {{ t('common.confirm') }}
+        <FcButton type="primary" data-testid="members-import-submit" :loading="importing"
+          :disabled="validCount === 0 && previewRows.length > 0" @click="doImport">
+          {{ t('common.confirm') }}<template v-if="validCount > 0">&nbsp;({{ validCount }})</template>
         </FcButton>
       </template>
     </FcDialog>
@@ -234,6 +291,7 @@ import {
   FcFilterBar, FcButton, FcSelect, FcTag, FcEmpty, FcDialog, FcDrawer, FcPagination, toast,
 } from '@/components/sdk'
 import { useUserStore } from '@/store/user'
+import { parseImportLines, toImportPayload, type ImportRow } from '@/utils/import-parser'
 import {
   batchChangeMemberRole,
   batchImportMembers,
@@ -277,6 +335,18 @@ const inviteForm = reactive({ userId: '', roleId: '', remark: '' })
 const importVisible = ref(false)
 const importing = ref(false)
 const importText = ref('')
+/** 上次提交的失败行（部分成功时保留在对话框里展示，可下载）— 字段对齐 BatchMembersResponse.Failure 可选语义 */
+const importFailures = ref<{ key?: string; error_code?: number; message?: string }[] | null>(null)
+
+/** 解析预览（P2-2）：粘贴与文件上传共用同一 parseImportLines */
+const previewRows = computed(() => parseImportLines(importText.value))
+const validCount = computed(() => previewRows.value.filter((r) => r.valid).length)
+const invalidCount = computed(() => previewRows.value.length - validCount.value)
+
+/** 非法行标红（模板表达式不支持 TS 注解，具名函数） */
+function previewRowClass({ row }: { row: ImportRow }) {
+  return row.valid ? '' : 'row-invalid'
+}
 
 const auditVisible = ref(false)
 const auditLoading = ref(false)
@@ -388,15 +458,7 @@ async function doInvite() {
 
 async function doImport() {
   // 后端按手机号导入（不存在自动建用户）: { members: [{ phone, role_id, remark }] }
-  const members = importText.value
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line): { phone: string; role_id: string; remark?: string } => {
-      const [phone, role_id, ...rest] = line.split(',').map((x) => x.trim())
-      return { phone: phone ?? '', role_id: role_id ?? '', remark: rest.join(',') || undefined }
-    })
-    .filter((x) => /^1[3-9]\d{9}$/.test(x.phone) && x.role_id)
+  const members = toImportPayload(previewRows.value)
   if (members.length === 0) {
     toast.warning(t('iam.members-import-invalid'))
     return
@@ -409,17 +471,55 @@ async function doImport() {
     if (failCount > 0) {
       const firstReason = res?.failures?.[0]?.message ?? ''
       toast.warning(`${t('iam.members-import-partial')}: ${okCount}/${members.length}, ${failCount} ${t('iam.members-import-failed')}${firstReason ? ` — ${firstReason}` : ''}`)
-    } else {
-      toast.success(`${t('iam.members-imported')}: ${okCount}`)
+      // 部分失败：不关对话框，明细表 + 失败行下载（P2-2）
+      importFailures.value = res?.failures ?? []
+      void reload()
+      return
     }
+    importFailures.value = null
     importVisible.value = false
     importText.value = ''
     void reload()
+    toast.success(`${t('iam.members-imported')}: ${okCount}`)
   } catch (e: unknown) {
     toast.error(e instanceof Error ? e.message : t('iam.action-failed'))
   } finally {
     importing.value = false
   }
+}
+
+/** CSV/TXT 选择后读入同一 textarea（on-change auto-upload=false 不发请求） */
+function onImportFileChange(file: { raw?: File | null }) {
+  const f = file?.raw
+  if (!f) return
+  void f.text().then((txt) => {
+    importText.value = txt
+    importFailures.value = null
+  })
+}
+
+function downloadCsvFile(filename: string, header: string, lines: string[]) {
+  // \ufeff BOM 让 Excel 正确识别 UTF-8 中文
+  const blob = new Blob(['\ufeff' + header + lines.join('\n')], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+const escapeCsvCell = (v: unknown) => `"${String(v ?? '').split('"').join('""')}"`
+
+function downloadTemplate() {
+  downloadCsvFile('members_import_template.csv', 'phone,role_id,remark\n',
+    ['13800000001,11,可选备注', '13900000002,12,'])
+}
+
+function downloadFailures() {
+  if (!importFailures.value?.length) return
+  downloadCsvFile('members_import_failures.csv', 'phone,error_code,message\n',
+    importFailures.value.map((f) => [f.key ?? '', f.error_code ?? '', escapeCsvCell(f.message)].join(',')))
 }
 
 async function batchRemove() {
@@ -558,6 +658,35 @@ async function openAudit(row: MembershipDto) {
   margin: 0 0 10px;
   font-size: 13px;
   color: var(--app-text-tertiary);
+}
+.import-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.import-preview,
+.import-failures {
+  margin-top: 12px;
+}
+.preview-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--el-color-success);
+
+  &.warn {
+    color: var(--el-color-warning);
+  }
+}
+.import-preview :deep(.row-invalid) {
+  --el-table-tr-bg-color: var(--el-color-danger-light-9);
+}
+.cell-error {
+  font-size: 12px;
+  color: var(--el-color-danger);
 }
 .audit-user {
   font-size: 14px;

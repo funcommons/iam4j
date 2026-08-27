@@ -74,6 +74,11 @@ test.describe('iam4j 冒烟 — 登录 → 五域页面 → 登出', () => {
     await expect(page.getByTestId('platforms-page')).toBeVisible()
     await expect(page.getByTestId('platforms-table')).toBeVisible({ timeout: 15_000 })
 
+    // 统一审计中心：五源联合查询（AUDIT-001）
+    await page.goto('/console/app/audit')
+    await expect(page.getByTestId('audit-page')).toBeVisible()
+    await expect(page.getByTestId('audit-table')).toBeVisible({ timeout: 15_000 })
+
     // 登出 → 回登录页，再访问受保护页 → 仍被重定向
     await page.goto('/logout')
     await expect(page.getByTestId('login-page')).toBeVisible({ timeout: 15_000 })
@@ -174,10 +179,17 @@ test.describe('iam4j 冒烟 — 写路径契约闭环（账户详情域）', () 
     await login(page)
 
     // 批量导入：{ members: [{ phone, role_id }] } 契约回归（P1 抓手 — 错发 items/user_id 会 400）
+    // P2-2 预览回归：先带一行非法文本，断言摘要标出无效行；再清理后提交
     await page.goto(`/console/app/accounts/${accountId}`)
     await expect(page.getByTestId('members-table')).toBeVisible({ timeout: 15_000 })
     await page.getByTestId('members-batch-import').click()
+    await page.getByTestId('members-import-text').fill(`${phone},${roleId}\nnot-a-phone,x`)
+    await expect(page.getByTestId('members-import-summary')).toContainText(/无效 1|invalid/i, { timeout: 5_000 })
+    // 行级校验：非法行红色提示单元格（.cell-error）
+    await expect(page.getByTestId('members-import-preview').locator('.cell-error')).toHaveCount(1)
     await page.getByTestId('members-import-text').fill(`${phone},${roleId}`)
+    // 合法行校验消息消失后再提交
+    await expect(page.getByTestId('members-import-preview').locator('.cell-error')).toHaveCount(0)
     await page.getByTestId('members-import-submit').click()
     await expect(page.locator('.el-message').filter({ hasText: '导入完成: 1' })).toBeVisible({ timeout: 15_000 })
     await expect(

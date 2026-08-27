@@ -52,6 +52,7 @@ describe('useSidebarNavItems — iam4j 控制台导航', () => {
       '/console/app/accounts',
       '/console/app/realname',
       '/console/app/platforms',
+      '/console/app/audit',
       '/dev',
     ])
   })
@@ -61,6 +62,8 @@ describe('useSidebarNavItems — iam4j 控制台导航', () => {
     userStore.roles = ['ACCOUNT_ADMIN']
     userStore.fetchUserInfo()
     expect(navList(pinia).find((x) => x.index === '/console/app/platforms')?.visible).toBe(false)
+    // 统一审计与平台管理同门槛（跨域视图不放给 ACCOUNT_ADMIN）
+    expect(navList(pinia).find((x) => x.index === '/console/app/audit')?.visible).toBe(false)
 
     userStore.roles = ['PLATFORM_ADMIN']
     const pinia2 = createPinia()
@@ -69,6 +72,7 @@ describe('useSidebarNavItems — iam4j 控制台导航', () => {
     store2.roles = ['PLATFORM_ADMIN']
     store2.fetchUserInfo()
     expect(navList(pinia2).find((x) => x.index === '/console/app/platforms')?.visible).toBe(true)
+    expect(navList(pinia2).find((x) => x.index === '/console/app/audit')?.visible).toBe(true)
   })
 
   it('导航 label 已过 i18n (非空字符串)', () => {

@@ -9,7 +9,7 @@ import { computed, type ComputedRef } from 'vue'
 import type { Component } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
-  Odometer, User, Wallet, Avatar, Link, Tools,
+  Odometer, User, Wallet, Avatar, Link, Tools, Document,
 } from '@element-plus/icons-vue'
 import type { NavItem } from '@/components/sdk'
 import { useUserStore } from '@/store/user'
@@ -47,6 +47,13 @@ export function useSidebarNavItems(): ComputedRef<NavItem[]> {
       label: t('router.console-platforms'),
       icon: Link as unknown as Component,
       // PLAT-* 管理端点需 PLATFORM_ADMIN；SUPER_ADMIN 由 store.can 兜底放行
+      visible: userStore.can('PLATFORM_ADMIN'),
+    },
+    {
+      index: '/console/app/audit',
+      label: t('router.console-audit'),
+      icon: Document as unknown as Component,
+      // 统一审计为跨域视图，仅管理端角色可见
       visible: userStore.can('PLATFORM_ADMIN'),
     },
     {

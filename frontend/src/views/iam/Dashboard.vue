@@ -95,6 +95,10 @@ const navItems = computed(() => {
       path: '/console/app/platforms', testid: 'dashboard-go-platforms', icon: 'links-line',
       title: t('router.console-platforms'), desc: t('iam.dashboard-platforms-desc'),
     })
+    items.push({
+      path: '/console/app/audit', testid: 'dashboard-go-audit', icon: 'file-list-2-line',
+      title: t('router.console-audit'), desc: t('iam.dashboard-audit-desc'),
+    })
   }
   return items
 })

@@ -69,6 +69,13 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/iam/Platforms.vue'),
         // PLAT-* 管理端点需 PLATFORM_ADMIN（SUPER_ADMIN 由 store.can 兜底放行）
         meta: { title: 'router.console-platforms', icon: 'Link', roles: ['PLATFORM_ADMIN'] }
+      },
+      {
+        path: 'audit',
+        name: 'ConsoleAudit',
+        component: () => import('@/views/iam/AuditCenter.vue'),
+        // AUDIT-001 统一审计为跨域视图，仅管理端角色
+        meta: { title: 'router.console-audit', icon: 'Document', roles: ['PLATFORM_ADMIN'] }
       }
     ]
   },
