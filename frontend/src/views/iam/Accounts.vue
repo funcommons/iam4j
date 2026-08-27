@@ -94,6 +94,7 @@
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { ElMessageBox } from 'element-plus'
 import {
   FcSectionHeader, FcSection, FcFilterBar, FcButton, FcTag, FcEmpty, FcDialog, toast,
 } from '@/components/sdk'
@@ -187,9 +188,20 @@ async function upgrade() {
 
 async function toggleStatus() {
   if (!data.value) return
+  // P2-4 敏感操作二次确认（启停影响该账户下全部成员的可用性）
+  const freezing = data.value.status === 'ACTIVE'
+  try {
+    await ElMessageBox.confirm(
+      t(freezing ? 'iam.accounts-freeze-confirm' : 'iam.accounts-unfreeze-confirm'),
+      t('iam.accounts-toggle-status'),
+      { confirmButtonText: t('common.confirm'), cancelButtonText: t('common.cancel'), type: 'warning' },
+    )
+  } catch {
+    return
+  }
   try {
     // 后端 ChangeAccountStatusRequest: { status: ACTIVE|FROZEN|CANCELLED, reason }
-    await changeAccountStatus(data.value.account_id, data.value.status === 'ACTIVE' ? 'FROZEN' : 'ACTIVE')
+    await changeAccountStatus(data.value.account_id, freezing ? 'FROZEN' : 'ACTIVE')
     toast.success(t('iam.accounts-status-changed'))
     await load()
   } catch (e: unknown) {

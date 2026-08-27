@@ -48,12 +48,15 @@
         <el-table-column :label="t('iam.platforms-created-at')" min-width="160">
           <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column :label="t('common.actions')" width="170" fixed="right">
+        <el-table-column :label="t('common.actions')" width="220" fixed="right">
           <template #default="{ row }">
             <FcButton link type="primary" @click="toggle(row)">
               {{ row.is_active ? t('iam.platforms-disable') : t('iam.platforms-enable') }}
             </FcButton>
             <FcButton link type="primary" @click="openAudit(row)">{{ t('iam.platforms-audit') }}</FcButton>
+            <FcButton link type="primary" data-testid="platforms-cred-btn" @click="openCredentials(row)">
+              {{ t('iam.platcred-btn') }}
+            </FcButton>
           </template>
         </el-table-column>
         <template #empty><FcEmpty /></template>
@@ -110,17 +113,103 @@
         <template #empty><FcEmpty /></template>
       </el-table>
     </FcDrawer>
+
+    <!-- 接入凭证抽屉（P1-3：签发/轮换/吊销，secret 仅展示一次） -->
+    <FcDrawer v-model:open="credVisible" :title="t('iam.platcred-title')" direction="rtl" size="560px">
+      <div v-if="credPlatform" class="audit-platform">
+        {{ credPlatform.platform_name }}（{{ credPlatform.platform_type }}）
+      </div>
+
+      <!-- 一次性 secret 展示 -->
+      <el-alert v-if="issuedSecret" type="warning" :closable="false" class="cred-secret-alert">
+        <template #title>{{ t('iam.platcred-secret-once') }}</template>
+        <div class="cred-secret" data-testid="cred-secret">
+          <code>{{ issuedSecret.access_key }}</code>
+          <code class="cred-secret-value">{{ issuedSecret.secret }}</code>
+          <FcButton link type="primary" data-testid="cred-copy-secret" @click="copySecret">
+            <i class="ri-file-copy-line" /> {{ t('common.copy') }}
+          </FcButton>
+        </div>
+      </el-alert>
+
+      <!-- 签发表单 -->
+      <div class="cred-issue">
+        <div class="cred-section-title">{{ t('iam.platcred-issue-title') }}</div>
+        <el-checkbox-group v-model="credScopes" data-testid="cred-scopes" :disabled="!!activeCred">
+          <el-checkbox value="read">read</el-checkbox>
+          <el-checkbox value="user:write">user:write</el-checkbox>
+          <el-checkbox value="account:write">account:write</el-checkbox>
+          <el-checkbox value="membership:write">membership:write</el-checkbox>
+        </el-checkbox-group>
+        <el-input
+          class="fc-input"
+          v-model="credCallback"
+          data-testid="cred-callback"
+          :placeholder="t('iam.platcred-callback-placeholder')"
+          :disabled="!!activeCred"
+          style="margin-top: 8px"
+        />
+        <div class="cred-issue-actions">
+          <FcButton
+            type="primary"
+            plain
+            data-testid="cred-issue"
+            :loading="credBusy"
+            :disabled="!!activeCred || credScopes.length === 0"
+            @click="doIssueCredential"
+          >
+            <i class="ri-key-2-line" /> {{ t('iam.platcred-issue') }}
+          </FcButton>
+          <span v-if="activeCred" class="cred-active-hint">{{ t('iam.platcred-active-exists') }}</span>
+        </div>
+      </div>
+
+      <!-- 凭证列表 -->
+      <el-table class="fc-table" :data="credentials" size="small" border v-loading="credLoading" data-testid="cred-table">
+        <el-table-column prop="access_key" label="access_key" min-width="150">
+          <template #default="{ row }"><code class="cell-id">{{ row.access_key }}</code></template>
+        </el-table-column>
+        <el-table-column prop="scopes" label="scopes" min-width="130" show-overflow-tooltip />
+        <el-table-column :label="t('iam.platcred-status')" width="90" align="center">
+          <template #default="{ row }">
+            <FcTag :color="row.status === 'ACTIVE' ? 'success' : 'gray'" size="sm">{{ row.status }}</FcTag>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('iam.platforms-created-at')" min-width="140">
+          <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
+        </el-table-column>
+        <el-table-column :label="t('common.actions')" width="130" fixed="right">
+          <template #default="{ row }">
+            <template v-if="row.status === 'ACTIVE'">
+              <FcButton link type="primary" data-testid="cred-rotate" @click="doRotate(row)">
+                {{ t('iam.platcred-rotate') }}
+              </FcButton>
+              <FcButton link type="danger" data-testid="cred-revoke" @click="doRevoke(row)">
+                {{ t('iam.platcred-revoke') }}
+              </FcButton>
+            </template>
+          </template>
+        </el-table-column>
+        <template #empty><FcEmpty /></template>
+      </el-table>
+    </FcDrawer>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { ElMessageBox } from 'element-plus'
 import {
   FcSectionHeader, FcSection, FcFilterBar, FcButton, FcTag, FcEmpty,
   FcDialog, FcDrawer, FcPagination, toast,
 } from '@/components/sdk'
 import { adminListPlatforms, createPlatform, listPlatformAuditLogs, togglePlatform } from '@/api/platform'
+import {
+  listPlatformCredentials, issuePlatformCredential,
+  rotatePlatformCredential, revokePlatformCredential,
+  type PlatformCredentialVo,
+} from '@/api/platform-credential'
 import type { PlatformAdminDto, PlatformAuditLogDto } from '@/api/types'
 
 defineOptions({ name: 'ConsolePlatforms' })
@@ -141,6 +230,19 @@ const auditVisible = ref(false)
 const auditLoading = ref(false)
 const auditLogs = ref<PlatformAuditLogDto[]>([])
 const auditPlatform = ref<PlatformAdminDto | null>(null)
+
+// ---- 接入凭证（P1-3）----
+const credVisible = ref(false)
+const credLoading = ref(false)
+const credBusy = ref(false)
+const credPlatform = ref<PlatformAdminDto | null>(null)
+const credentials = ref<PlatformCredentialVo[]>([])
+const credScopes = ref<string[]>(['read'])
+const credCallback = ref('')
+/** 签发/轮换后的一次性 secret 展示（关闭抽屉即销毁） */
+const issuedSecret = ref<PlatformCredentialVo | null>(null)
+
+const activeCred = computed(() => credentials.value.find((c) => c.status === 'ACTIVE') ?? null)
 
 const formatDate = (iso?: string | number) => (iso ? new Date(iso).toLocaleString() : '-')
 
@@ -225,6 +327,103 @@ async function openAudit(row: PlatformAdminDto) {
     auditLoading.value = false
   }
 }
+
+// ============ 接入凭证（P1-3）============
+
+async function reloadCredentials() {
+  if (!credPlatform.value) return
+  credLoading.value = true
+  try {
+    credentials.value = await listPlatformCredentials(credPlatform.value.platform_id) ?? []
+  } catch (e: unknown) {
+    toast.error(e instanceof Error ? e.message : t('iam.action-failed'))
+  } finally {
+    credLoading.value = false
+  }
+}
+
+function openCredentials(row: PlatformAdminDto) {
+  credPlatform.value = row
+  credVisible.value = true
+  issuedSecret.value = null
+  credentials.value = []
+  void reloadCredentials()
+}
+
+async function doIssueCredential() {
+  if (!credPlatform.value) return
+  credBusy.value = true
+  try {
+    const vo = await issuePlatformCredential(credPlatform.value.platform_id, {
+      scopes: credScopes.value.join(','),
+      callback_domains: credCallback.value.trim(),
+    })
+    issuedSecret.value = vo
+    toast.success(t('iam.platcred-issued'))
+    await reloadCredentials()
+  } catch (e: unknown) {
+    toast.error(e instanceof Error ? e.message : t('iam.action-failed'))
+  } finally {
+    credBusy.value = false
+  }
+}
+
+async function doRotate(row: PlatformCredentialVo) {
+  try {
+    await ElMessageBox.confirm(
+      t('iam.platcred-rotate-confirm'),
+      t('iam.platcred-rotate'),
+      { confirmButtonText: t('common.confirm'), cancelButtonText: t('common.cancel'), type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  credBusy.value = true
+  try {
+    const vo = await rotatePlatformCredential(row.id)
+    issuedSecret.value = vo
+    toast.success(t('iam.platcred-rotated'))
+    await reloadCredentials()
+  } catch (e: unknown) {
+    toast.error(e instanceof Error ? e.message : t('iam.action-failed'))
+  } finally {
+    credBusy.value = false
+  }
+}
+
+async function doRevoke(row: PlatformCredentialVo) {
+  try {
+    await ElMessageBox.confirm(
+      t('iam.platcred-revoke-confirm'),
+      t('iam.platcred-revoke'),
+      { confirmButtonText: t('common.confirm'), cancelButtonText: t('common.cancel'), type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  credBusy.value = true
+  try {
+    await revokePlatformCredential(row.id)
+    issuedSecret.value = null
+    toast.success(t('iam.platcred-revoked'))
+    await reloadCredentials()
+  } catch (e: unknown) {
+    toast.error(e instanceof Error ? e.message : t('iam.action-failed'))
+  } finally {
+    credBusy.value = false
+  }
+}
+
+async function copySecret() {
+  const secret = issuedSecret.value?.secret
+  if (!secret) return
+  try {
+    await navigator.clipboard.writeText(secret)
+    toast.success(t('common.copy-success'))
+  } catch {
+    toast.error(t('common.copy-failed'))
+  }
+}
 </script>
 
 <style scoped lang="scss">
@@ -258,5 +457,46 @@ async function openAudit(row: PlatformAdminDto) {
   font-weight: 600;
   color: var(--app-text);
   margin-bottom: 10px;
+}
+
+.cred-secret-alert {
+  margin-bottom: 14px;
+}
+
+.cred-secret {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+
+  code {
+    font-size: 13px;
+    word-break: break-all;
+  }
+
+  .cred-secret-value {
+    font-weight: 700;
+    color: var(--el-color-warning-dark-2, #b45309);
+  }
+}
+
+.cred-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--app-text-secondary);
+  margin-bottom: 8px;
+}
+
+.cred-issue-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.cred-active-hint {
+  font-size: 12px;
+  color: var(--app-text-tertiary);
 }
 </style>

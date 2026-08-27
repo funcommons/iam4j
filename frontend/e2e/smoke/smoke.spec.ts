@@ -110,6 +110,17 @@ test.describe('iam4j 冒烟 — 登录 → 五域页面 → 登出', () => {
     // 停用（ACTIVATE/DEACTIVATE 枚举回归）
     await row.getByRole('button', { name: '停用' }).click()
     await expect(page.locator('.el-message').filter({ hasText: '已停用' })).toBeVisible({ timeout: 15_000 })
+
+    // P1-3 接入凭证闭环：签发（secret 一次展示）→ 轮换（旧 REVOKED、新 secret）
+    await row.getByTestId('platforms-cred-btn').click()
+    await page.getByTestId('cred-scopes').getByText('user:write', { exact: true }).click()
+    await page.getByTestId('cred-issue').click()
+    await expect(page.getByTestId('cred-secret')).toContainText(/sk_/, { timeout: 15_000 })
+    await page.getByTestId('cred-rotate').first().click()
+    await page.locator('.el-message-box__btns .el-button--primary').click()
+    await expect(page.getByTestId('cred-secret')).toContainText(/sk_/, { timeout: 15_000 })
+    await expect(page.getByTestId('cred-table').locator('tbody tr')).toHaveCount(2)
+    await expect(page.getByTestId('cred-table').getByText('REVOKED')).toBeVisible()
   })
 
   test('5) 用户冻结/解冻 UI 闭环（FREEZE/UNFREEZE 枚举回归）', async ({ page }) => {
@@ -127,8 +138,11 @@ test.describe('iam4j 冒烟 — 登录 → 五域页面 → 登出', () => {
     await expect(page.getByTestId('users-detail')).toBeVisible({ timeout: 15_000 })
 
     await page.getByTestId('users-freeze').click()
+    // P2-4 敏感操作二次确认
+    await page.locator('.el-message-box__btns .el-button--primary').click()
     await expect(page.getByTestId('users-detail')).toContainText('FROZEN', { timeout: 15_000 })
     await page.getByTestId('users-unfreeze').click()
+    await page.locator('.el-message-box__btns .el-button--primary').click()
     await expect(page.getByTestId('users-detail')).toContainText('ACTIVE', { timeout: 15_000 })
   })
 })
@@ -147,14 +161,16 @@ test.describe('iam4j 冒烟 — 写路径契约闭环（账户详情域）', () 
     const accountId = await api.createAccount(ctx, `E2E_ACCT_${Date.now() % 1_000_000}`)
     await login(page)
 
-    // 账户启停：FROZEN 契约回归（P1 抓手 — 错发 action 会 400）
+    // 账户启停：FROZEN 契约回归（P1 抓手 — 错发 action 会 400）；P2-4 起需二次确认
     await page.goto('/console/app/accounts')
     await page.getByTestId('accounts-query-id').fill(accountId)
     await page.getByTestId('accounts-search').click()
     await expect(page.getByTestId('accounts-detail')).toBeVisible({ timeout: 15_000 })
     await page.getByTestId('accounts-toggle-status').click()
+    await page.locator('.el-message-box__btns .el-button--primary').click()
     await expect(page.getByTestId('accounts-detail')).toContainText('FROZEN', { timeout: 15_000 })
     await page.getByTestId('accounts-toggle-status').click()
+    await page.locator('.el-message-box__btns .el-button--primary').click()
     await expect(page.getByTestId('accounts-detail')).toContainText('ACTIVE', { timeout: 15_000 })
 
     // 地址簿：recipient/contact_phone 契约回归（P1 抓手）
@@ -200,7 +216,8 @@ test.describe('iam4j 冒烟 — 写路径契约闭环（账户详情域）', () 
     await page.goto('/console/app/platforms')
     await expect(page.getByTestId('platforms-table').locator('tbody tr').first()).toBeVisible({ timeout: 15_000 })
     await page.getByTestId('platforms-table').locator('tbody tr').first().getByRole('button', { name: '审计' }).click()
-    await expect(page.locator('.el-drawer')).toBeVisible({ timeout: 10_000 })
+    // 凭证抽屉（P1-3）也常驻 DOM，限定 open 状态避免 strict 冲突
+    await expect(page.locator('.el-drawer.open')).toBeVisible({ timeout: 10_000 })
     await expect(page.locator('.el-message').filter({ hasText: /失败|错误/ })).toHaveCount(0)
   })
 

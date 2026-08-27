@@ -176,6 +176,16 @@ async function confirmChange(row: RealNameChangeDto) {
 }
 
 async function approveChange(row: RealNameChangeDto) {
+  // P2-4 敏感操作二次确认（审批通过企业实名变更不可逆）
+  try {
+    await ElMessageBox.confirm(
+      t('iam.realname-approve-confirm'),
+      t('iam.realname-approve'),
+      { confirmButtonText: t('common.confirm'), cancelButtonText: t('common.cancel'), type: 'warning' },
+    )
+  } catch {
+    return
+  }
   try {
     await approveRealNameChange(props.accountId, row.change_id!)
     toast.success(t('iam.realname-approved'))

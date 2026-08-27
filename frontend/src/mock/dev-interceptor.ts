@@ -39,6 +39,8 @@ let members = [
   { membership_id: '902', account_id: '1001', user_id: '2', role_id: '12', status: 'PENDING', role_name: '成员', nickname: '李四', joined_at: '2026-01-03T00:00:00Z' },
 ]
 
+const credStore = new Map<string, Record<string, unknown>[]>()
+
 const platforms = [
   { platform_id: 'p1', platform_type: 'wechat', platform_name: '微信', is_active: true, bind_count_limit: 1, sort_order: 1, remark: '', created_at: '2026-01-01T00:00:00Z' },
   { platform_id: 'p2', platform_type: 'dingtalk', platform_name: '钉钉', is_active: false, bind_count_limit: 2, sort_order: 2, remark: '', created_at: '2026-01-02T00:00:00Z' },
@@ -119,6 +121,46 @@ function pickMockResponse(config: MockConfig): unknown | undefined {
       return true
     })
     return page(all, Number(params.page ?? 1), Number(params.size ?? 20))
+  }
+
+  // ---- 平台接入凭证（P1-3）----
+  const credListMatch = url.match(/^\/api\/v1\/admin\/third-party-platforms\/([^/]+)\/credentials$/)
+  const credActMatch = url.match(/^\/api\/v1\/admin\/third-party-platforms\/credentials\/([^/]+)\/(rotate|revoke)$/)
+  if (method === 'get' && credListMatch?.[1]) {
+    return credStore.get(credListMatch[1]) ?? []
+  }
+  if (method === 'post' && credListMatch?.[1]) {
+    const list = credStore.get(credListMatch[1]) ?? []
+    list.forEach((c) => { c.status = 'REVOKED' })
+    const row: Record<string, unknown> = {
+      id: 'c' + Date.now(), platform_id: credListMatch[1],
+      access_key: 'pk_mock' + Date.now().toString(16),
+      secret: 'sk_mock_' + Math.random().toString(36).slice(2, 30),
+      scopes: body?.scopes ?? 'read', callback_domains: body?.callback_domains ?? '',
+      status: 'ACTIVE', rotated_from_id: null, created_at: new Date().toISOString(),
+    }
+    list.unshift(row)
+    credStore.set(credListMatch[1], list)
+    return row
+  }
+  if (method === 'post' && credActMatch?.[1]) {
+    for (const list of credStore.values()) {
+      const hit = list.find((c) => c.id === credActMatch[1])
+      if (!hit) continue
+      if (credActMatch[2] === 'revoke') {
+        hit.status = 'REVOKED'
+        return hit
+      }
+      const fresh: Record<string, unknown> = {
+        ...hit,
+        id: String(hit.id) + 'r', access_key: 'pk_mockr' + Date.now().toString(16),
+        secret: 'sk_mockrot_' + Math.random().toString(36).slice(2, 30),
+        status: 'ACTIVE', rotated_from_id: hit.id, created_at: new Date().toISOString(),
+      }
+      hit.status = 'REVOKED'
+      list.unshift(fresh)
+      return fresh
+    }
   }
 
   // ---- 平台域 ----

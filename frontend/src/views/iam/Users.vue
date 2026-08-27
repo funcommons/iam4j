@@ -97,6 +97,7 @@
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { ElMessageBox } from 'element-plus'
 import {
   FcSectionHeader, FcSection, FcFilterBar, FcButton, FcTag, FcEmpty, FcDialog, toast,
 } from '@/components/sdk'
@@ -186,6 +187,16 @@ async function doCreate() {
 
 async function freeze(action: 'freeze' | 'unfreeze') {
   if (!data.value) return
+  // P2-4 敏感操作二次确认
+  try {
+    await ElMessageBox.confirm(
+      t(action === 'freeze' ? 'iam.users-freeze-confirm' : 'iam.users-unfreeze-confirm'),
+      t(action === 'freeze' ? 'iam.users-freeze' : 'iam.users-unfreeze'),
+      { confirmButtonText: t('common.confirm'), cancelButtonText: t('common.cancel'), type: 'warning' },
+    )
+  } catch {
+    return
+  }
   try {
     await changeUserStatus(data.value.user_id, action)
     toast.success(action === 'freeze' ? t('iam.users-frozen') : t('iam.users-unfrozen'))
