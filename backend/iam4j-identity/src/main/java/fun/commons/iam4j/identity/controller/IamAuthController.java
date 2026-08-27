@@ -5,6 +5,7 @@ import fun.commons.framework4j.accesstoken.core.AccessTokenGenerator;
 import fun.commons.framework4j.web.ApiResponse;
 import fun.commons.iam4j.identity.dto.ErrorCode;
 import fun.commons.iam4j.identity.exception.IamBizException;
+import fun.commons.iam4j.identity.service.IamOperatorService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import lombok.extern.slf4j.Slf4j;
@@ -15,17 +16,18 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * 管理控制台登录（AUTH-001）。
  *
  * <p>iam4j 是 S2S 身份中台，业务用户的登录发生在各自业务系统；本端点仅服务
- * iam-admin 控制台的操作员登录：校验 operator-key 后用 framework4j
- * AccessTokenGenerator 签发带 {@code roles} claim 的 WEB token（v1.4.1 角色鉴权）。
+ * iam-admin 控制台的操作员登录：校验 iami_operator 凭证后用 framework4j
+ * AccessTokenGenerator 签发 WEB token（uid claim = 真实 operator.id，审计归因）。
+ *
+ * <p>P0 安全改造：旧版"单共享 operator-key + 客户端自报 roles（uid 恒为 0）"
+ * 升级为 per-operator 凭证 + 服务端固定角色集。请求体即使携带旧版 {@code roles}
+ * 字段也会被 Jackson 忽略——角色只来自凭证记录。
  *
  * <ul>
  *   <li>POST /v1/auth/login — 公开端点（access-token / rate-limit 白名单）</li>
@@ -37,68 +39,43 @@ import java.util.Set;
 @ConditionalOnProperty(name = "iam4j.identity.enable-api", havingValue = "true", matchIfMissing = false)
 public class IamAuthController {
 
-    /** 操作员可申请的角色（与各 Controller @RequiresToken anyRole 对齐）。 */
-    static final Set<String> ALLOWED_ROLES = Set.of("SUPER_ADMIN", "PLATFORM_ADMIN", "ACCOUNT_ADMIN");
-
-    /** 操作员标识（写入 uid claim；0 保留为控制台操作员，不对应 iami_user 行）。 */
-    static final String OPERATOR_UID = "0";
-
     private final ObjectProvider<AccessTokenGenerator> tokenGenerator;
     private final ObjectProvider<AccessTokenProperties> tokenProperties;
-    private final String operatorKey;
+    private final ObjectProvider<IamOperatorService> operatorService;
 
     public IamAuthController(ObjectProvider<AccessTokenGenerator> tokenGenerator,
                              ObjectProvider<AccessTokenProperties> tokenProperties,
-                             @org.springframework.beans.factory.annotation.Value(
-                                     "${iam4j.auth.operator-key:}") String operatorKey) {
+                             ObjectProvider<IamOperatorService> operatorService) {
         this.tokenGenerator = tokenGenerator;
         this.tokenProperties = tokenProperties;
-        this.operatorKey = operatorKey;
+        this.operatorService = operatorService;
     }
 
-    public record LoginRequest(@NotBlank String operatorKey, List<String> roles) {}
+    public record LoginRequest(@NotBlank String operatorKey) {}
 
-    /** Jackson 全局 SNAKE_CASE → access_token / expires_in / token_type / roles */
-    public record LoginResponse(String accessToken, long expiresIn, String tokenType, List<String> roles) {}
+    /** Jackson 全局 SNAKE_CASE → access_token / expires_in / token_type / roles / operator_name */
+    public record LoginResponse(String accessToken, long expiresIn, String tokenType,
+                                List<String> roles, String operatorName) {}
 
     @PostMapping("/login")
     public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest req) {
-        if (operatorKey == null || operatorKey.isBlank() || !operatorKey.equals(req.operatorKey())) {
-            throw new IamBizException(10204, "操作员密钥无效");
-        }
         AccessTokenGenerator generator = tokenGenerator.getIfAvailable();
-        if (generator == null) {
-            // embedded 模式（未启用 framework4j access-token）不支持控制台登录
+        IamOperatorService operators = operatorService.getIfAvailable();
+        if (generator == null || operators == null) {
+            // embedded 模式（未启用 framework4j access-token / 未执行 V7 迁移）不支持控制台登录
             throw new IamBizException(ErrorCode.STATE_CONFLICT, "当前部署模式未启用控制台登录");
         }
 
-        List<String> roles = normalizeRoles(req.roles());
+        IamOperatorService.AuthenticatedOperator op = operators.authenticate(req.operatorKey());
         var claims = new java.util.LinkedHashMap<String, Object>();
-        claims.put("uid", OPERATOR_UID);
-        claims.put("roles", roles);
+        claims.put("uid", op.id());
+        claims.put("roles", op.roles());
         String token = generator.generateToken("WEB", claims);
 
         long expiresIn = tokenProperties.getIfAvailable() != null
                 ? webExpireSeconds(tokenProperties.getObject()) : 7200;
-        log.info("[auth] 控制台操作员登录成功，roles={}", roles);
-        return ApiResponse.success(new LoginResponse(token, expiresIn, "Bearer", roles));
-    }
-
-    /** 申请角色须在白名单内且去重；缺省给 PLATFORM_ADMIN。 */
-    private List<String> normalizeRoles(List<String> requested) {
-        Set<String> out = new LinkedHashSet<>();
-        if (requested != null) {
-            for (String r : requested) {
-                if (!ALLOWED_ROLES.contains(r)) {
-                    throw new IamBizException(ErrorCode.FORMAT_INVALID, "role");
-                }
-                out.add(r);
-            }
-        }
-        if (out.isEmpty()) {
-            out.add("PLATFORM_ADMIN");
-        }
-        return new ArrayList<>(out);
+        log.info("[auth] 控制台操作员登录成功 uid={} name={} roles={}", op.id(), op.name(), op.roles());
+        return ApiResponse.success(new LoginResponse(token, expiresIn, "Bearer", op.roles(), op.name()));
     }
 
     private long webExpireSeconds(AccessTokenProperties props) {

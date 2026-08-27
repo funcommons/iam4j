@@ -30,8 +30,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <ul>
  *   <li>错误 operator-key → 10204</li>
- *   <li>正确 key → 带 roles claim 的 token；用该 token 调管理端点可通过角色校验</li>
- *   <li>申请非法 role → 10102</li>
+ *   <li>正确 key → 带 roles claim（服务端固定角色集）的 token；用该 token 调管理端点可通过角色校验；
+ *       响应含 operator_name</li>
+ *   <li>旧版请求体自报 roles 字段被忽略 — 不会获得额外角色（P0 安全语义）</li>
  *   <li>登录端点在 access-token path-patterns 白名单内（无需 token 即可调）</li>
  * </ul>
  */
@@ -86,15 +87,20 @@ class AuthLoginIntegrationTest {
     }
 
     @Test
-    @DisplayName("2) 正确 key → token 可调管理端点（角色校验通过）")
+    @DisplayName("2) 正确 key → 服务端固定角色 + operator_name；token 可调管理端点")
     void valid_key_issues_usable_admin_token() throws Exception {
         ResponseEntity<String> resp = login("test-operator-key-123", List.of("PLATFORM_ADMIN"));
         assertThat(resp.getStatusCode().value()).isEqualTo(200);
         ApiResponse<?> parsed = M.readValue(resp.getBody(), ApiResponse.class);
         assertThat(parsed.getCode()).isEqualTo(0);
 
-        String token = M.readTree(resp.getBody()).at("/data/access_token").asText();
+        var data = M.readTree(resp.getBody()).get("data");
+        String token = data.at("/access_token").asText();
         assertThat(token).isNotBlank();
+        // console-admin 播种为固定全量角色；operator_name 来自凭证表
+        assertThat(data.at("/operator_name").asText()).isEqualTo("console-admin");
+        List<String> roles = M.convertValue(data.get("roles"), List.class);
+        assertThat(roles).contains("PLATFORM_ADMIN", "SUPER_ADMIN").doesNotContain("HACKER");
 
         // 用该 token 调 PLAT 管理列表（anyRole SUPER_ADMIN|PLATFORM_ADMIN）→ 不再 403
         HttpHeaders h = new HttpHeaders();
@@ -107,12 +113,15 @@ class AuthLoginIntegrationTest {
     }
 
     @Test
-    @DisplayName("3) 非法 role → 10102")
-    void illegal_role_rejected() throws Exception {
+    @DisplayName("3) 旧客户端自报 roles=HACKER 被忽略 — 不授予未知角色")
+    void client_declared_roles_ignored() throws Exception {
         ResponseEntity<String> resp = login("test-operator-key-123", List.of("HACKER"));
         assertThat(resp.getStatusCode().value()).isEqualTo(200);
         ApiResponse<?> parsed = M.readValue(resp.getBody(), ApiResponse.class);
-        assertThat(parsed.getCode()).isEqualTo(10102);
+        assertThat(parsed.getCode()).isEqualTo(0);
+
+        List<String> roles = M.convertValue(M.readTree(resp.getBody()).at("/data/roles"), List.class);
+        assertThat(roles).isNotEmpty().doesNotContain("HACKER");
     }
 
     @Test

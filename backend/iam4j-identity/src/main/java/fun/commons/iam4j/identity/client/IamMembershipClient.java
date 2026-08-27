@@ -3,6 +3,7 @@ package fun.commons.iam4j.identity.client;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import fun.commons.iam4j.identity.dto.*;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 /** 成员域客户端 — MEMB-001~021 */
@@ -32,5 +33,5 @@ public interface IamMembershipClient {
     BatchMembersResponse batchImport(Long accountId, BatchImportMembersRequest req);
     BatchMembersResponse batchRemove(Long accountId, BatchRemoveMembersRequest req);
     BatchMembersResponse batchChangeRole(Long accountId, BatchChangeRoleRequest req);
-    List<MembershipDto> batchExport(Long accountId, String status, Long roleId);
+    List<MembershipDto> batchExport(Long accountId, String status, Long roleId, OffsetDateTime updatedSince);
 }

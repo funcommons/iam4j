@@ -204,7 +204,11 @@ public class IamMembershipController {
     @GetMapping("/v1/accounts/{accountId}/members/batch-export")
     public ApiResponse<List<MembershipDto>> batchExport(@PathVariable Long accountId,
                                                           @RequestParam(required = false) String status,
-                                                          @RequestParam(required = false) Long roleId) {
-        return ApiResponse.success(service.batchExport(accountId, status, roleId));
+                                                          @RequestParam(required = false) Long roleId,
+                                                          @RequestParam(required = false)
+                                                          @org.springframework.format.annotation.DateTimeFormat(
+                                                                  iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME)
+                                                          java.time.OffsetDateTime updatedSince) {
+        return ApiResponse.success(service.batchExport(accountId, status, roleId, updatedSince));
     }
 }

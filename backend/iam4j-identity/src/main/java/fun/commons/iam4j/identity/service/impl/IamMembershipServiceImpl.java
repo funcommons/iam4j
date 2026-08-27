@@ -514,11 +514,11 @@ public class IamMembershipServiceImpl implements IamMembershipService {
     }
 
     @Override
-    public List<MembershipDto> batchExport(Long accountId, String status, Long roleId) {
+    public List<MembershipDto> batchExport(Long accountId, String status, Long roleId, OffsetDateTime updatedSince) {
         // P0-5 修复：硬上限 5000 行（原 10000 + N+1 user/role 查询 = 大账户 OOM）
-        // 实际超过 5000 应走分页导出（cursor），由调用方循环拉取
-        IPage<IamMembershipDO> pg = membershipMapper.pageMembers(
-                new Page<>(1, 5000), accountId, status, roleId);
+        // 实际超过 5000 应走分页导出（cursor + updatedSince 增量），由调用方循环拉取
+        IPage<IamMembershipDO> pg = membershipMapper.listForExport(
+                new Page<>(1, 5000), accountId, status, roleId, updatedSince);
         List<IamMembershipDO> rows = pg.getRecords();
         if (rows.isEmpty()) return List.of();
 

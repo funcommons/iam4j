@@ -503,14 +503,14 @@ class IamMembershipServiceImplTest {
         IamMembershipDO row = new IamMembershipDO();
         row.setId(1L); row.setAccountId(1L); row.setUserId(100L);
         row.setRoleId(2L); row.setStatus("ACTIVE");
-        when(membershipMapper.pageMembers(any(), eq(1L), eq("ACTIVE"), eq(null)))
+        when(membershipMapper.listForExport(any(), eq(1L), eq("ACTIVE"), eq(null), eq(null)))
                 .thenReturn(new Page<IamMembershipDO>(1, 5000).setRecords(List.of(row)));
         IamUserDO user = new IamUserDO(); user.setId(100L); user.setNickname("alice");
         when(userMapper.selectBatchIds(List.of(100L))).thenReturn(List.of(user));
         IamAccountRoleDO role = roleFixture(2L, 1L, "dev", false);
         when(roleMapper.selectBatchIds(List.of(2L))).thenReturn(List.of(role));
         when(tagMapper.listByMembershipId(1L)).thenReturn(List.of());
-        List<MembershipDto> out = service.batchExport(1L, "ACTIVE", null);
+        List<MembershipDto> out = service.batchExport(1L, "ACTIVE", null, null);
         assertThat(out).hasSize(1);
         assertThat(out.get(0).nickname()).isEqualTo("alice");
     }
@@ -1411,9 +1411,9 @@ class IamMembershipServiceImplTest {
     @Test
     @DisplayName("MEMB-021 batchExport empty → empty list")
     void batchExport_empty_returnsEmpty() {
-        when(membershipMapper.pageMembers(any(), eq(1L), eq("ACTIVE"), eq(null)))
+        when(membershipMapper.listForExport(any(), eq(1L), eq("ACTIVE"), eq(null), eq(null)))
                 .thenReturn(new Page<IamMembershipDO>(1, 5000));
-        List<MembershipDto> out = service.batchExport(1L, "ACTIVE", null);
+        List<MembershipDto> out = service.batchExport(1L, "ACTIVE", null, null);
         assertThat(out).isEmpty();
     }
 

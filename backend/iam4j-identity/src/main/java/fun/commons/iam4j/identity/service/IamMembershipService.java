@@ -3,6 +3,7 @@ package fun.commons.iam4j.identity.service;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import fun.commons.iam4j.identity.dto.*;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 /**
@@ -83,5 +84,11 @@ public interface IamMembershipService {
     BatchMembersResponse batchChangeRole(Long accountId, BatchChangeRoleRequest req);
 
     /** MEMB-021 批量导出（MEMB-021 简化为 JSON 流） */
-    List<MembershipDto> batchExport(Long accountId, String status, Long roleId);
+    /**
+     * MEMB-021 批量导出成员。
+     *
+     * @param updatedSince 增量游标：非 null 时只导出该时刻后变更的行（ISO-8601，
+     *                     query 参数名 {@code updatedSince}）
+     */
+    List<MembershipDto> batchExport(Long accountId, String status, Long roleId, OffsetDateTime updatedSince);
 }

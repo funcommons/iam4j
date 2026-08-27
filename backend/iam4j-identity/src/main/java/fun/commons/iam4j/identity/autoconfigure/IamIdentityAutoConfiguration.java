@@ -23,9 +23,11 @@ import fun.commons.iam4j.identity.client.impl.RemoteIamRealNameClient;
 import fun.commons.iam4j.identity.client.impl.RemoteIamUserClient;
 import fun.commons.iam4j.identity.kms.KmsClient;
 import fun.commons.iam4j.identity.kms.LocalKmsClient;
+import fun.commons.iam4j.identity.properties.IamAuthProperties;
 import fun.commons.iam4j.identity.properties.IamIdentityProperties;
 import fun.commons.iam4j.identity.service.IamAccountService;
 import fun.commons.iam4j.identity.service.IamMembershipService;
+import fun.commons.iam4j.identity.service.IamOperatorService;
 import fun.commons.iam4j.identity.service.IamPlatformService;
 import fun.commons.iam4j.identity.service.IamRealNameService;
 import fun.commons.iam4j.identity.service.IamUserService;
@@ -44,7 +46,8 @@ import org.springframework.web.client.RestTemplate;
 
 @Slf4j
 @org.springframework.context.annotation.Configuration
-@org.springframework.boot.context.properties.EnableConfigurationProperties(IamIdentityProperties.class)
+@org.springframework.boot.context.properties.EnableConfigurationProperties(
+        {IamIdentityProperties.class, IamAuthProperties.class})
 @MapperScan("fun.commons.iam4j.identity.mapper")
 @ComponentScan(basePackages = "fun.commons.iam4j.identity")
 public class IamIdentityAutoConfiguration {
@@ -111,6 +114,19 @@ public class IamIdentityAutoConfiguration {
     // framework4j v1.1.1 时代 AccessTokenWebMvcConfig 未进 AutoConfiguration.imports（已知 bug），
     // 此处曾手工注册 TokenInterceptor 兜底。v1.4.x 框架已自行注册（且空 path-patterns 自动跳过），
     // 该 workaround 已删除 — 保留说明防止回退。
+
+    /**
+     * 操作员凭证播种 — 启动时按 iam4j.auth 配置 insert-or-refresh iami_operator
+     * （配置侧不落明文，只存 SHA-256）。仅 enable-api=true（控制台开放）时需要。
+     */
+    @Bean
+    @ConditionalOnProperty(name = "iam4j.identity.enable-api", havingValue = "true")
+    public org.springframework.boot.ApplicationRunner operatorSeeder(IamOperatorService operatorService) {
+        return args -> {
+            operatorService.seedFromConfig();
+            log.info("[iam4j-identity] console operator credentials ready");
+        };
+    }
 
     @Bean
     @ConditionalOnProperty(name = "iam4j.identity.mode", havingValue = "local", matchIfMissing = true)

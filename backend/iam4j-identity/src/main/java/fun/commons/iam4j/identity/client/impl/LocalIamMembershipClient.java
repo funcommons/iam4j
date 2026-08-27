@@ -5,6 +5,7 @@ import fun.commons.iam4j.identity.client.IamMembershipClient;
 import fun.commons.iam4j.identity.dto.*;
 import fun.commons.iam4j.identity.service.IamMembershipService;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 public class LocalIamMembershipClient implements IamMembershipClient {
@@ -39,5 +40,5 @@ public class LocalIamMembershipClient implements IamMembershipClient {
     @Override public BatchMembersResponse batchImport(Long accountId, BatchImportMembersRequest req) { return service.batchImport(accountId, req); }
     @Override public BatchMembersResponse batchRemove(Long accountId, BatchRemoveMembersRequest req) { return service.batchRemove(accountId, req); }
     @Override public BatchMembersResponse batchChangeRole(Long accountId, BatchChangeRoleRequest req) { return service.batchChangeRole(accountId, req); }
-    @Override public List<MembershipDto> batchExport(Long accountId, String status, Long roleId) { return service.batchExport(accountId, status, roleId); }
+    @Override public List<MembershipDto> batchExport(Long accountId, String status, Long roleId, OffsetDateTime updatedSince) { return service.batchExport(accountId, status, roleId, updatedSince); }
 }

@@ -44,6 +44,24 @@ public interface IamMembershipMapper extends BaseMapper<IamMembershipDO> {
         return selectPage(page, q);
     }
 
+    /**
+     * MEMB-021 批量导出（可按 status / roleId / updatedAt 过滤）。
+     * <p>{@code updatedSince} 非空时只返回该时刻之后有变更的行 — 增量对账游标，
+     * 调用方以上次拉取时间续传即可近似近实时同步。按 id 升序保证翻页稳定。
+     */
+    default IPage<IamMembershipDO> listForExport(Page<IamMembershipDO> page, Long accountId,
+                                                 String status, Long roleId,
+                                                 java.time.OffsetDateTime updatedSince) {
+        LambdaQueryWrapper<IamMembershipDO> q = new LambdaQueryWrapper<IamMembershipDO>()
+                .eq(IamMembershipDO::getAccountId, accountId)
+                .eq(IamMembershipDO::getIsDeleted, false)
+                .orderByAsc(IamMembershipDO::getId);
+        if (status != null && !status.isBlank()) q.eq(IamMembershipDO::getStatus, status);
+        if (roleId != null) q.eq(IamMembershipDO::getRoleId, roleId);
+        if (updatedSince != null) q.gt(IamMembershipDO::getUpdatedAt, updatedSince);
+        return selectPage(page, q);
+    }
+
     /** MEMB-005 查 active 重复 — 走 uk_membership_active 部分唯一索引 */
     default long countActiveByAccountUserRole(Long accountId, Long userId, Long roleId) {
         return selectCount(new LambdaQueryWrapper<IamMembershipDO>()

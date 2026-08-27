@@ -5,6 +5,9 @@ import fun.commons.iam4j.identity.client.IamMembershipClient;
 import fun.commons.iam4j.identity.dto.*;
 import fun.commons.iam4j.identity.transport.HttpTransport;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.OffsetDateTime;
 import java.util.List;
 
 /** mode=remote — paged 方法 throw UnsupportedOperationException（同 PLATFORM/ACCOUNT 注释） */
@@ -60,10 +63,12 @@ public class RemoteIamMembershipClient implements IamMembershipClient {
     @Override public BatchMembersResponse batchImport(Long accountId, BatchImportMembersRequest req) { return http.post(base + "/v1/accounts/" + accountId + "/members/batch-import", req, BatchMembersResponse.class); }
     @Override public BatchMembersResponse batchRemove(Long accountId, BatchRemoveMembersRequest req) { return http.post(base + "/v1/accounts/" + accountId + "/members/batch-remove", req, BatchMembersResponse.class); }
     @Override public BatchMembersResponse batchChangeRole(Long accountId, BatchChangeRoleRequest req) { return http.patch(base + "/v1/accounts/" + accountId + "/members/batch-role", req, BatchMembersResponse.class); }
-    @Override public List<MembershipDto> batchExport(Long accountId, String status, Long roleId) {
+    @Override public List<MembershipDto> batchExport(Long accountId, String status, Long roleId, OffsetDateTime updatedSince) {
         String url = base + "/v1/accounts/" + accountId + "/members/batch-export?";
         if (status != null) url += "status=" + status + "&";
         if (roleId != null) url += "roleId=" + roleId + "&";
+        // ISO-8601 含冒号等保留字符，必须 URL 编码（增量对账游标）
+        if (updatedSince != null) url += "updatedSince=" + URLEncoder.encode(updatedSince.toString(), StandardCharsets.UTF_8) + "&";
         return http.getForType(url,
                 new com.fasterxml.jackson.core.type.TypeReference<
                         fun.commons.framework4j.web.ApiResponse<List<MembershipDto>>>() {})

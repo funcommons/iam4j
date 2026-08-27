@@ -26,8 +26,17 @@ iam4j:
   deploy:
     mode: service
   auth:
-    # 控制台操作员密钥（IamAuthController）— 生产必改，默认值会被 SecretStartupGuard 拒绝
+    # 控制台操作员密钥（IamAuthController）— 生产必改，默认值会被 SecretStartupGuard 拒绝。
+    # v1.5 起作为兼容播种来源：启动时落为 iami_operator 表 console-admin（固定全量角色）
     operator-key: ${IAM4J_OPERATOR_KEY:change-me-operator-key}
+    # 多操作员名录（可选，推荐）— 一人一凭证、服务端固定角色集（登录请求的 roles 字段已被忽略）：
+    # operators:
+    #   - name: alice
+    #     key: ${IAM4J_OPERATOR_KEY_ALICE}
+    #     roles: [PLATFORM_ADMIN]
+    #   - name: bob
+    #     key: ${IAM4J_OPERATOR_KEY_BOB}
+    #     roles: [ACCOUNT_ADMIN]
   security:
     # P0 安全加固：密钥 fail-fast（SecretStartupGuard）。
     # 环境变量未注入真实密钥（仍为 change-me-...）时拒绝启动。
