@@ -142,7 +142,7 @@ const auditLoading = ref(false)
 const auditLogs = ref<PlatformAuditLogDto[]>([])
 const auditPlatform = ref<PlatformAdminDto | null>(null)
 
-const formatDate = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '-')
+const formatDate = (iso?: string | number) => (iso ? new Date(iso).toLocaleString() : '-')
 
 async function reload() {
   loading.value = true

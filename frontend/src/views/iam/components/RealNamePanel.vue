@@ -101,7 +101,7 @@ const changesLoading = ref(false)
 const logs = ref<RealNameLogVo[]>([])
 const logsLoading = ref(false)
 
-const formatDate = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '-')
+const formatDate = (iso?: string | number) => (iso ? new Date(iso).toLocaleString() : '-')
 
 const subjectRows = computed(() => {
   if (!subject.value) return []

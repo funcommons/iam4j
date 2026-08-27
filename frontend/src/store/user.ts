@@ -94,6 +94,22 @@ export const useUserStore = defineStore('user', () => {
     }
   }
 
+  /**
+   * 采纳宿主下发的 access token（嵌入模式 /console/page/*）。
+   * token 不落 localStorage（内存态），roles 未知 → 路由级角色门槛 fail-closed。
+   * 请求层（setUserStoreGetter）只读 accessToken，嵌入会话由此生效。
+   */
+  function adoptToken(token: string) {
+    accessToken.value = token
+    userInfo.value = {
+      id: '0',
+      name: '嵌入会话',
+      avatar: '',
+      roles: [],
+      ops: true,
+    }
+  }
+
   /** 操作员登录（POST /v1/auth/login；10204 密钥无效等由调用方 catch） */
   async function login(payload: LoginPayload) {
     const result = await loginApi(payload)
@@ -134,5 +150,6 @@ export const useUserStore = defineStore('user', () => {
     login,
     logout,
     clearAuth,
+    adoptToken,
   }
 })

@@ -89,7 +89,7 @@ const tabItems = computed(() => [
   { value: 'changelogs', label: t('iam.tab-changelogs'), icon: 'ri-file-list-3-line' },
 ])
 
-const formatDate = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '-')
+const formatDate = (iso?: string | number) => (iso ? new Date(iso).toLocaleString() : '-')
 
 async function load() {
   if (!accountId.value) return

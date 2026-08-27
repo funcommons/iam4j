@@ -110,7 +110,7 @@ const modeOptions = computed(() => [
   { label: t('iam.realname-mode-personal'), value: 'personal' },
 ])
 
-const formatDate = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '-')
+const formatDate = (iso?: string | number) => (iso ? new Date(iso).toLocaleString() : '-')
 
 async function load() {
   const id = queryId.value.trim()

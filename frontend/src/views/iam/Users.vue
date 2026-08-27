@@ -95,6 +95,7 @@
 
 <script setup lang="ts">
 import { onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
   FcSectionHeader, FcSection, FcFilterBar, FcButton, FcTag, FcEmpty, FcDialog, toast,
@@ -106,6 +107,7 @@ import type { UserDto, UserThirdPartyBindDto } from '@/api/types'
 defineOptions({ name: 'ConsoleUsers' })
 
 const { t } = useI18n()
+const route = useRoute()
 const { isMobile } = useResponsive()
 
 const queryId = ref('')
@@ -117,7 +119,7 @@ const error = ref<Error | null>(null)
 const data = ref<UserDto | null>(null)
 const binds = ref<UserThirdPartyBindDto[]>([])
 
-const formatDate = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '-')
+const formatDate = (iso?: string | number) => (iso ? new Date(iso).toLocaleString() : '-')
 
 async function load() {
   const id = queryId.value.trim()
@@ -146,7 +148,7 @@ async function load() {
 
 // 路由带 ?user_id= 预填（账户详情跳转等场景）
 onMounted(() => {
-  const preset = new URLSearchParams(window.location.search).get('user_id')
+  const preset = (route.query.user_id as string) || ''
   if (preset) {
     queryId.value = preset
     void load()

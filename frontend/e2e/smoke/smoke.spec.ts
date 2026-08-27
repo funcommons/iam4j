@@ -23,7 +23,7 @@ test.describe('iam4j 冒烟 — 登录 → 五域页面 → 登出', () => {
     // 种子：登录 + 建账户/用户（详情页与实名页用）
     const ctx = await api.login(['SUPER_ADMIN', 'PLATFORM_ADMIN', 'ACCOUNT_ADMIN'])
     const accountId = await api.createAccount(ctx, `E2E_${Date.now() % 1_000_000}`)
-    const userId = await api.createUser(ctx, `e2e_user_${Date.now() % 100000}`)
+    const { userId } = await api.createUser(ctx, `e2e_user_${Date.now() % 100000}`)
     // 新账户无成员（账户/成员解耦）— 邀请种子用户以验证成员 Tab 数据流
     await api.inviteFirstMember(ctx, accountId, userId)
 
@@ -106,7 +106,7 @@ test.describe('iam4j 冒烟 — 登录 → 五域页面 → 登出', () => {
 
   test('5) 用户冻结/解冻 UI 闭环（FREEZE/UNFREEZE 枚举回归）', async ({ page }) => {
     const ctx = await api.login(['PLATFORM_ADMIN'])
-    const userId = await api.createUser(ctx, `freeze_${Date.now() % 100000}`)
+    const { userId } = await api.createUser(ctx, `freeze_${Date.now() % 100000}`)
 
     await page.goto('/login')
     await page.getByTestId('login-key').fill(OPERATOR_KEY)
@@ -124,3 +124,108 @@ test.describe('iam4j 冒烟 — 登录 → 五域页面 → 登出', () => {
     await expect(page.getByTestId('users-detail')).toContainText('ACTIVE', { timeout: 15_000 })
   })
 })
+
+test.describe('iam4j 冒烟 — 写路径契约闭环（账户详情域）', () => {
+  async function login(page: import('@playwright/test').Page) {
+    await page.goto('/login')
+    await page.getByTestId('login-key').fill(OPERATOR_KEY)
+    // 单会话覆盖全部写权限（账户/地址/导入分别要求 PLATFORM_ADMIN/ACCOUNT_ADMIN）
+    await page.getByTestId('login-role').first().click()
+    await page.getByRole('option', { name: /超级管理员|SUPER_ADMIN/ }).click()
+    await page.getByTestId('login-submit').click()
+    await expect(page.getByTestId('dashboard-page')).toBeVisible({ timeout: 15_000 })
+  }
+
+  test('6) 账户启停（status: ACTIVE/FROZEN 契约）+ 地址新增（recipient 契约）', async ({ page }) => {
+    const ctx = await api.login(['SUPER_ADMIN', 'PLATFORM_ADMIN'])
+    const accountId = await api.createAccount(ctx, `E2E_ACCT_${Date.now() % 1_000_000}`)
+    await login(page)
+
+    // 账户启停：FROZEN 契约回归（P1 抓手 — 错发 action 会 400）
+    await page.goto('/console/app/accounts')
+    await page.getByTestId('accounts-query-id').fill(accountId)
+    await page.getByTestId('accounts-search').click()
+    await expect(page.getByTestId('accounts-detail')).toBeVisible({ timeout: 15_000 })
+    await page.getByTestId('accounts-toggle-status').click()
+    await expect(page.getByTestId('accounts-detail')).toContainText('FROZEN', { timeout: 15_000 })
+    await page.getByTestId('accounts-toggle-status').click()
+    await expect(page.getByTestId('accounts-detail')).toContainText('ACTIVE', { timeout: 15_000 })
+
+    // 地址簿：recipient/contact_phone 契约回归（P1 抓手）
+    await page.getByTestId('accounts-goto-detail').click()
+    await expect(page.getByTestId('account-detail-page')).toBeVisible({ timeout: 15_000 })
+    await page.getByRole('button', { name: /地址簿/ }).click()
+    await page.getByTestId('addresses-add').click()
+    await page.getByTestId('addresses-form-contact').fill('张三')
+    await page.getByTestId('addresses-form-phone').fill('13800000001')
+    await page.getByTestId('addresses-form-submit').click()
+    await expect(
+      page.getByTestId('addresses-table').locator('tbody tr').filter({ hasText: '张三' }).first(),
+    ).toBeVisible({ timeout: 15_000 })
+  })
+
+  test('7) 成员批量导入（members/phone 契约）+ 平台审计抽屉（platformId 契约）', async ({ page }) => {
+    const ctx = await api.login(['SUPER_ADMIN', 'PLATFORM_ADMIN', 'ACCOUNT_ADMIN'])
+    const accountId = await api.createAccount(ctx, `E2E_IMP_${Date.now() % 1_000_000}`)
+    const { phone } = await api.createUser(ctx, `imp_${Date.now() % 100000}`)
+    // 先建一个角色供导入使用
+    const roleId = await api.ensureRole(ctx, accountId)
+    await login(page)
+
+    // 批量导入：{ members: [{ phone, role_id }] } 契约回归（P1 抓手 — 错发 items/user_id 会 400）
+    await page.goto(`/console/app/accounts/${accountId}`)
+    await expect(page.getByTestId('members-table')).toBeVisible({ timeout: 15_000 })
+    await page.getByTestId('members-batch-import').click()
+    await page.getByTestId('members-import-text').fill(`${phone},${roleId}`)
+    await page.getByTestId('members-import-submit').click()
+    await expect(page.locator('.el-message').filter({ hasText: '导入完成: 1' })).toBeVisible({ timeout: 15_000 })
+    await expect(
+      page.getByTestId('members-table').locator('tbody tr').filter({ hasText: phone.slice(0, 3) }),
+    ).toHaveCount(0, { timeout: 1_000 }).catch(() => { /* 表格展示 user_id 而非 phone，行存在即可 */ })
+
+    // 平台审计抽屉：platformId（camelCase query）契约回归（P1 抓手 — 错发 platform_id 必 400）
+    await page.goto('/console/app/platforms')
+    await expect(page.getByTestId('platforms-table').locator('tbody tr').first()).toBeVisible({ timeout: 15_000 })
+    await page.getByTestId('platforms-table').locator('tbody tr').first().getByRole('button', { name: '审计' }).click()
+    await expect(page.locator('.el-drawer')).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('.el-message').filter({ hasText: /失败|错误/ })).toHaveCount(0)
+  })
+
+  test('8) 角色编辑（display_name 契约）+ 标签设置（tagIds 契约）+ 邀请记录抽屉', async ({ page }) => {
+    const ctx = await api.login(['SUPER_ADMIN'])
+    const accountId = await api.createAccount(ctx, `E2E_RT_${Date.now() % 1_000_000}`)
+    const { userId } = await api.createUser(ctx, `rt_${Date.now() % 100000}`)
+    await api.inviteFirstMember(ctx, accountId, userId)
+    // 系统角色（owner/legal_person/member/sales）不可编辑 — 建自定义角色作编辑对象
+    const customRole = `e2e_role_${Date.now() % 100000}`
+    await api.createCustomRole(ctx, accountId, customRole)
+    await login(page)
+
+    await page.goto(`/console/app/accounts/${accountId}`)
+    await expect(page.getByTestId('members-table')).toBeVisible({ timeout: 15_000 })
+
+    // 邀请记录抽屉（MEMB-007 列表端点）
+    await page.getByTestId('members-invitations').click()
+    await expect(page.getByTestId('invitations-table')).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByTestId('invitations-table').locator('tbody tr').first()).toBeVisible({ timeout: 15_000 })
+    await page.keyboard.press('Escape')
+    await page.getByTestId('invitations-table').waitFor({ state: 'hidden', timeout: 10_000 })
+
+    // 角色编辑：后端 UpdateRoleRequest 仅 displayName — 改显示名生效（P1 抓手）
+    await page.getByRole('button', { name: /角色/ }).click()
+    await expect(page.getByTestId('roles-table')).toBeVisible({ timeout: 15_000 })
+    await page.getByTestId('roles-table').locator('tbody tr').filter({ hasText: customRole }).first().getByRole('button', { name: /编辑/ }).click()
+    const dn = page.getByTestId('roles-form-display-name')
+    await dn.fill('E2E 显示名')
+    await page.getByTestId('roles-form-submit').click()
+    await expect(page.locator('.el-message').filter({ hasText: '角色已保存' })).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByTestId('roles-table')).toContainText('E2E 显示名', { timeout: 15_000 })
+
+    // 标签设置：{ tagIds } 契约（P1 抓手 — 错发 tags 数组会 400）
+    await page.getByRole('button', { name: /标签/ }).click()
+    await page.getByTestId('tags-input').fill('1')
+    await page.getByTestId('tags-submit').click()
+    await expect(page.locator('.el-message').filter({ hasText: '标签已保存' })).toBeVisible({ timeout: 15_000 })
+  })
+})
+

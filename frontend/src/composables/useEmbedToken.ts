@@ -14,6 +14,7 @@
  */
 import { ref, onMounted, onUnmounted, type Ref } from 'vue'
 import { useEmbedAuthStore } from '@/store/embedAuth'
+import { useUserStore } from '@/store/user'
 
 export type EmbedTokenStatus =
   | 'idle'       // 非嵌入环境 (正常用户)
@@ -56,6 +57,7 @@ const isInIframe = (): boolean => {
 export function useEmbedToken(): { status: Ref<EmbedTokenStatus> } {
   const status = ref<EmbedTokenStatus>('idle')
   const auth = useEmbedAuthStore()
+  const userStore = useUserStore()
 
   let renewTimer: ReturnType<typeof setInterval> | null = null
   let expiresAt = 0
@@ -73,6 +75,8 @@ export function useEmbedToken(): { status: Ref<EmbedTokenStatus> } {
 
       // 内存写入, 不 persist (persist=false)
       auth.setToken(data.access_token, expiresIn, false)
+      // 同步进 user store — 请求拦截器（setUserStoreGetter）从这里读 token
+      userStore.adoptToken(data.access_token)
 
       expiresAt = Date.now() + expiresIn * 1000
       status.value = 'connected'

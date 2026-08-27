@@ -20,6 +20,7 @@
               :placeholder="t('auth.operator-key-placeholder')"
               :prefix-icon="Key"
               size="large"
+              @keyup.enter="handleLogin"
             />
           </el-form-item>
 
@@ -44,7 +45,6 @@
               size="large"
               :loading="loading"
               class="submit-btn"
-              native-type="submit"
               data-testid="login-submit"
               @click="handleLogin"
             >

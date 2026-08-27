@@ -66,7 +66,7 @@
             data-testid="accounts-toggle-status"
             @click="toggleStatus"
           >
-            {{ data.status === 'ACTIVE' ? t('iam.accounts-deactivate') : t('iam.accounts-activate') }}
+            {{ data.status === 'ACTIVE' ? t('iam.accounts-freeze') : t('iam.accounts-activate') }}
           </FcButton>
         </div>
       </template>
@@ -118,7 +118,7 @@ const loading = ref(false)
 const error = ref<Error | null>(null)
 const data = ref<AccountAdminDto | null>(null)
 
-const formatDate = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '-')
+const formatDate = (iso?: string | number) => (iso ? new Date(iso).toLocaleString() : '-')
 
 async function load() {
   const id = queryId.value.trim()
@@ -188,7 +188,8 @@ async function upgrade() {
 async function toggleStatus() {
   if (!data.value) return
   try {
-    await changeAccountStatus(data.value.account_id, data.value.status === 'ACTIVE' ? 'DEACTIVATE' : 'ACTIVATE')
+    // 后端 ChangeAccountStatusRequest: { status: ACTIVE|FROZEN|CANCELLED, reason }
+    await changeAccountStatus(data.value.account_id, data.value.status === 'ACTIVE' ? 'FROZEN' : 'ACTIVE')
     toast.success(t('iam.accounts-status-changed'))
     await load()
   } catch (e: unknown) {

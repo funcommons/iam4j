@@ -1,6 +1,6 @@
 /**
  * iam4j 域类型 — 后端 Jackson SNAKE_CASE，字段一律 snake_case 声明。
- * 与 backend/iam4j-identity 各 Controller 的 DTO 对齐。
+ * 与 backend/iam4j-identity 各 Controller 的 DTO 对齐（已 curl 实测核对）。
  */
 
 // ============ 分页 ============
@@ -35,7 +35,7 @@ export interface UserDto {
   avatar_url?: string
   status: UserStatus
   default_account_id?: string
-  created_at?: string
+  created_at?: string | number
 }
 
 export interface UserPhoneDto {
@@ -43,7 +43,7 @@ export interface UserPhoneDto {
   user_id?: string
   phone_masked?: string
   is_primary?: boolean
-  created_at?: string
+  created_at?: string | number
 }
 
 export interface UserEmailDto {
@@ -51,7 +51,7 @@ export interface UserEmailDto {
   user_id?: string
   email_masked?: string
   is_primary?: boolean
-  created_at?: string
+  created_at?: string | number
 }
 
 export interface UserThirdPartyBindDto {
@@ -59,7 +59,7 @@ export interface UserThirdPartyBindDto {
   user_id?: string
   platform_type?: string
   open_id?: string
-  bound_at?: string
+  bound_at?: string | number
 }
 
 // ============ 账户域 ============
@@ -72,7 +72,7 @@ export interface AccountAdminDto {
   type: AccountType | string
   status: string
   owner_user_id?: string
-  created_at?: string
+  created_at?: string | number
 }
 
 export interface AccountChangeLogDto {
@@ -81,23 +81,32 @@ export interface AccountChangeLogDto {
   action?: string
   operator_id?: string
   detail?: string
-  created_at?: string
+  created_at?: string | number
 }
 
+/** 地址簿（实测: recipient/province/city/district/street/detail/postal_code/contact_phone/is_default） */
 export interface AccountAddressDto {
   address_id?: string
   account_id?: string
-  contact_name?: string
-  phone?: string
-  region?: string
+  recipient?: string
+  province?: string
+  city?: string
+  district?: string
+  street?: string
   detail?: string
+  postal_code?: string
+  contact_phone?: string
   is_default?: boolean
-  created_at?: string
+  created_at?: string | number
 }
 
+/** 账户标签（实测: tag_id/category/tag_value/label/sort_order） */
 export interface AccountTagDto {
-  tag?: number
-  name?: string
+  tag_id?: number
+  category?: string
+  tag_value?: string
+  label?: string
+  sort_order?: number
 }
 
 // ============ 实名域 ============
@@ -109,7 +118,7 @@ export interface UserRealNameDetailDto {
   status?: string
   real_name?: string
   id_no_masked?: string
-  submitted_at?: string
+  submitted_at?: string | number
 }
 
 export interface AccountRealNameDto {
@@ -120,7 +129,7 @@ export interface AccountRealNameDto {
   enterprise_name?: string
   license_no_masked?: string
   legal_person_name?: string
-  submitted_at?: string
+  submitted_at?: string | number
 }
 
 export interface RealNameLogVo {
@@ -128,7 +137,7 @@ export interface RealNameLogVo {
   action?: string
   status?: string
   operator_id?: string
-  created_at?: string
+  created_at?: string | number
 }
 
 /** 企业实名变更单（REALNAME-006~010） */
@@ -142,8 +151,8 @@ export interface RealNameChangeDto {
   confirmed_by?: string
   audited_by?: string
   reject_reason?: string
-  created_at?: string
-  audited_at?: string
+  created_at?: string | number
+  audited_at?: string | number
 }
 
 // ============ 成员/角色域 ============
@@ -166,7 +175,7 @@ export interface MembershipDto {
   role_id: string
   status: MembershipStatus | string
   remark?: string
-  joined_at?: string
+  joined_at?: string | number
   nickname?: string
   role_name?: string
 }
@@ -178,8 +187,8 @@ export interface InvitationDto {
   role_id: string
   status: string
   remark?: string
-  created_at?: string
-  expire_at?: string
+  created_at?: string | number
+  expire_at?: string | number
 }
 
 export interface MembershipAuditLogDto {
@@ -188,19 +197,23 @@ export interface MembershipAuditLogDto {
   action?: string
   operator_id?: string
   detail?: string
-  created_at?: string
+  created_at?: string | number
 }
 
 export interface MembershipTagDto {
-  tag?: number
-  name?: string
+  tag_id?: number
+  category?: string
+  tag_value?: string
+  label?: string
+  sort_order?: number
 }
 
-/** 批量操作响应（部分成功语义：failed 明细 + 成功数） */
+/** 批量操作响应（实测: successes/failures/success_count/failure_count，部分成功语义） */
 export interface BatchMembersResponse {
-  total?: number
-  succeeded?: number
-  failed?: { user_id?: string; reason?: string }[]
+  successes?: { user_id?: string; membership_id?: string; key?: string; status?: string }[]
+  failures?: { error_code?: number; key?: string; message?: string }[]
+  success_count?: number
+  failure_count?: number
 }
 
 // ============ 三方平台域 ============
@@ -223,7 +236,7 @@ export interface PlatformAdminDto {
   bind_count_limit?: number
   sort_order?: number
   remark?: string
-  created_at?: string
+  created_at?: string | number
 }
 
 export interface PlatformAuditLogDto {
@@ -232,5 +245,5 @@ export interface PlatformAuditLogDto {
   action?: string
   operator_id?: string
   detail?: string
-  created_at?: string
+  created_at?: string | number
 }

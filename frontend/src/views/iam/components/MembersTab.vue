@@ -29,6 +29,18 @@
           <FcButton plain data-testid="members-batch-import" :disabled="!canWrite" @click="importVisible = true">
             <i class="ri-upload-2-line" /> {{ t('iam.members-batch-import') }}
           </FcButton>
+          <FcButton plain data-testid="members-invitations" @click="openInvitations">
+            <i class="ri-mail-send-line" /> {{ t('iam.members-invitations') }}
+          </FcButton>
+          <FcButton
+            v-if="selection.length > 0"
+            type="warning"
+            plain
+            data-testid="members-batch-role"
+            @click="batchRoleVisible = true"
+          >
+            {{ t('iam.members-batch-role') }} ({{ selection.length }})
+          </FcButton>
           <FcButton
             v-if="selection.length > 0"
             type="danger"
@@ -165,6 +177,40 @@
       </template>
     </FcDialog>
 
+    <!-- 批量改角色（MEMB-021） -->
+    <FcDialog v-model:open="batchRoleVisible" :title="t('iam.members-batch-role')" width="420px">
+      <p class="import-hint">{{ t('iam.members-batch-role-hint', { n: selection.length }) }}</p>
+      <FcSelect v-model="batchRoleId" :options="roleOptions" data-testid="members-batch-role-select" />
+      <template #footer>
+        <FcButton @click="batchRoleVisible = false">{{ t('common.cancel') }}</FcButton>
+        <FcButton type="primary" data-testid="members-batch-role-submit" :loading="batchRoleSaving" @click="doBatchRole">
+          {{ t('common.confirm') }}
+        </FcButton>
+      </template>
+    </FcDialog>
+
+    <!-- 邀请记录抽屉（MEMB-007） -->
+    <FcDrawer v-model:open="invitationsVisible" :title="t('iam.members-invitations')" direction="rtl" size="520px">
+      <el-table class="fc-table" :data="invitations" size="small" border v-loading="invitationsLoading" data-testid="invitations-table">
+        <el-table-column prop="invitation_id" label="invitation_id" width="150">
+          <template #default="{ row }"><code class="cell-id">{{ row.invitation_id }}</code></template>
+        </el-table-column>
+        <el-table-column prop="user_id" label="user_id" width="120" />
+        <el-table-column :label="t('iam.members-role')" min-width="110">
+          <template #default="{ row }">{{ roleName(row.role_id) }}</template>
+        </el-table-column>
+        <el-table-column :label="t('iam.users-status')" width="100">
+          <template #default="{ row }">
+            <FcTag :color="row.status === 'PENDING' ? 'warning' : 'gray'" size="sm">{{ row.status }}</FcTag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="created_at" :label="t('iam.members-joined-at')" min-width="150">
+          <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
+        </el-table-column>
+        <template #empty><FcEmpty :description="t('iam.members-invitations-empty')" /></template>
+      </el-table>
+    </FcDrawer>
+
     <!-- 成员审计抽屉 -->
     <FcDrawer v-model:open="auditVisible" :title="t('iam.members-audit-title')" direction="rtl" size="480px">
       <div v-if="auditUser" class="audit-user">user_id: <code class="cell-id">{{ auditUser }}</code></div>
@@ -189,17 +235,19 @@ import {
 } from '@/components/sdk'
 import { useUserStore } from '@/store/user'
 import {
+  batchChangeMemberRole,
   batchImportMembers,
   batchRemoveMembers,
   changeMemberRole,
   changeMemberStatus,
   inviteMember,
+  listInvitations,
   listMemberAuditLogs,
   listRoles,
   pageMembers,
   removeMember,
 } from '@/api/membership'
-import type { MembershipAuditLogDto, MembershipDto, RoleDto } from '@/api/types'
+import type { InvitationDto, MembershipAuditLogDto, MembershipDto, RoleDto } from '@/api/types'
 
 /**
  * 账户成员管理: 分页/筛选 + 邀请 + 角色变更 + 停用恢复 + 批量导入/移除（部分成功）+ 审计。
@@ -235,7 +283,18 @@ const auditLoading = ref(false)
 const auditLogs = ref<MembershipAuditLogDto[]>([])
 const auditUser = ref('')
 
-const formatDate = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '-')
+const batchRoleVisible = ref(false)
+const batchRoleSaving = ref(false)
+const batchRoleId = ref('')
+
+const invitationsVisible = ref(false)
+const invitationsLoading = ref(false)
+const invitations = ref<InvitationDto[]>([])
+
+const roleName = (roleId: string) =>
+  roles.value.find((r) => r.role_id === roleId)?.display_name || roleId
+
+const formatDate = (iso?: string | number) => (iso ? new Date(iso).toLocaleString() : '-')
 
 const roleOptions = computed(() => roles.value.map((r) => ({
   label: r.display_name || r.name,
@@ -328,27 +387,30 @@ async function doInvite() {
 }
 
 async function doImport() {
-  const items = importText.value
+  // 后端按手机号导入（不存在自动建用户）: { members: [{ phone, role_id, remark }] }
+  const members = importText.value
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean)
-    .map((line): { user_id: string; role_id: string; remark?: string } => {
-      const [user_id, role_id, ...rest] = line.split(',').map((x) => x.trim())
-      return { user_id: user_id ?? '', role_id: role_id ?? '', remark: rest.join(',') || undefined }
+    .map((line): { phone: string; role_id: string; remark?: string } => {
+      const [phone, role_id, ...rest] = line.split(',').map((x) => x.trim())
+      return { phone: phone ?? '', role_id: role_id ?? '', remark: rest.join(',') || undefined }
     })
-    .filter((x) => x.user_id && x.role_id)
-  if (items.length === 0) {
+    .filter((x) => /^1[3-9]\d{9}$/.test(x.phone) && x.role_id)
+  if (members.length === 0) {
     toast.warning(t('iam.members-import-invalid'))
     return
   }
   importing.value = true
   try {
-    const res = await batchImportMembers(props.accountId, items)
-    const failed = res?.failed?.length ?? 0
-    if (failed > 0) {
-      toast.warning(`${t('iam.members-import-partial')}: ${res?.succeeded ?? 0}/${items.length}, ${failed} ${t('iam.members-import-failed')}`)
+    const res = await batchImportMembers(props.accountId, members)
+    const okCount = res?.success_count ?? 0
+    const failCount = res?.failure_count ?? 0
+    if (failCount > 0) {
+      const firstReason = res?.failures?.[0]?.message ?? ''
+      toast.warning(`${t('iam.members-import-partial')}: ${okCount}/${members.length}, ${failCount} ${t('iam.members-import-failed')}${firstReason ? ` — ${firstReason}` : ''}`)
     } else {
-      toast.success(`${t('iam.members-imported')}: ${res?.succeeded ?? items.length}`)
+      toast.success(`${t('iam.members-imported')}: ${okCount}`)
     }
     importVisible.value = false
     importText.value = ''
@@ -373,7 +435,7 @@ async function batchRemove() {
   }
   try {
     const res = await batchRemoveMembers(props.accountId, userIds)
-    toast.success(`${t('iam.members-removed')}: ${res?.succeeded ?? 0}/${userIds.length}`)
+    toast.success(`${t('iam.members-removed')}: ${res?.success_count ?? 0}/${userIds.length}`)
     void reload()
   } catch (e: unknown) {
     toast.error(e instanceof Error ? e.message : t('iam.action-failed'))
@@ -417,6 +479,37 @@ async function onRemoveMember(row: MembershipDto) {
     void reload()
   } catch (e: unknown) {
     toast.error(e instanceof Error ? e.message : t('iam.action-failed'))
+  }
+}
+
+async function doBatchRole() {
+  if (!batchRoleId.value || selection.value.length === 0) {
+    toast.warning(t('iam.members-batch-role-required'))
+    return
+  }
+  batchRoleSaving.value = true
+  try {
+    const res = await batchChangeMemberRole(props.accountId, selection.value.map((m) => m.user_id), batchRoleId.value)
+    toast.success(`${t('iam.members-role-changed')}: ${res?.success_count ?? 0}/${selection.value.length}`)
+    batchRoleVisible.value = false
+    void reload()
+  } catch (e: unknown) {
+    toast.error(e instanceof Error ? e.message : t('iam.action-failed'))
+  } finally {
+    batchRoleSaving.value = false
+  }
+}
+
+async function openInvitations() {
+  invitationsVisible.value = true
+  invitationsLoading.value = true
+  invitations.value = []
+  try {
+    invitations.value = await listInvitations(props.accountId)
+  } catch (e: unknown) {
+    toast.error(e instanceof Error ? e.message : t('iam.action-failed'))
+  } finally {
+    invitationsLoading.value = false
   }
 }
 

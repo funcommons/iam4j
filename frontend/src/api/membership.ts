@@ -24,13 +24,13 @@ export function listRoles(accountId: string): Promise<RoleDto[]> {
   return http.get<RoleDto[]>(`${a(accountId)}/roles`)
 }
 
-/** MEMB-002 创建角色（需 ACCOUNT_ADMIN） */
+/** MEMB-002 创建角色（需 ACCOUNT_ADMIN）。实测: display_name 走 snake 映射 displayName */
 export function createRole(accountId: string, name: string, displayName?: string): Promise<RoleDto> {
   return http.post<RoleDto>(`${a(accountId)}/roles`, { name, display_name: displayName ?? name })
 }
 
-/** MEMB-003 更新角色 */
-export function updateRole(accountId: string, roleId: string, payload: { name?: string; display_name?: string }): Promise<RoleDto> {
+/** MEMB-003 更新角色（实测: UpdateRoleRequest 仅 displayName/sortOrder，无 name） */
+export function updateRole(accountId: string, roleId: string, payload: { display_name?: string; sort_order?: number }): Promise<RoleDto> {
   return http.patch<RoleDto>(`${a(accountId)}/roles/${encodeURIComponent(roleId)}`, payload)
 }
 
@@ -102,7 +102,7 @@ export function changeMemberStatus(
   return http.patch<MembershipDto>(`${au(accountId, userId)}/status`, { status, reason: reason ?? '' })
 }
 
-/** MEMB-013 移除成员（需 ACCOUNT_ADMIN） */
+/** MEMB-013 移除成员（需 ACCOUNT_ADMIN；DELETE body { reason }，实测核对） */
 export function removeMember(accountId: string, userId: string, reason?: string): Promise<void> {
   return http.delete<void>(au(accountId, userId), { data: { reason: reason ?? '' } })
 }
@@ -130,23 +130,27 @@ export function getMembershipTags(membershipId: string): Promise<MembershipTagDt
 }
 
 /** MEMB-017 设置成员标签（需 ACCOUNT_ADMIN） */
-export function setMembershipTags(membershipId: string, tags: number[]): Promise<number[]> {
-  return http.put<number[]>(`/api/v1/memberships/${encodeURIComponent(membershipId)}/tags`, { tags })
+export function setMembershipTags(membershipId: string, tagIds: number[]): Promise<number[]> {
+  return http.put<number[]>(`/api/v1/memberships/${encodeURIComponent(membershipId)}/tags`, { tagIds })
 }
 
-// ============ 批量（MEMB-018~021，部分成功语义） ============
+// ============ 批量（MEMB-018~021，部分成功语义，实测核对） ============
 
-/** MEMB-019 批量导入成员（需 ACCOUNT_ADMIN；逐行事务，failed 带失败明细） */
-export function batchImportMembers(
-  accountId: string,
-  items: { user_id: string; role_id: string; remark?: string }[],
-): Promise<BatchMembersResponse> {
-  return http.post<BatchMembersResponse>(`${a(accountId)}/members/batch-import`, { items })
+export interface BatchImportItem {
+  /** 按手机号导入（不存在则自动建用户） */
+  phone: string
+  role_id: string
+  remark?: string
+}
+
+/** MEMB-019 批量导入成员（需 ACCOUNT_ADMIN；{ members } 逐行事务，failures 带失败明细） */
+export function batchImportMembers(accountId: string, members: BatchImportItem[]): Promise<BatchMembersResponse> {
+  return http.post<BatchMembersResponse>(`${a(accountId)}/members/batch-import`, { members })
 }
 
 /** MEMB-020 批量移除成员 */
-export function batchRemoveMembers(accountId: string, userIds: string[]): Promise<BatchMembersResponse> {
-  return http.post<BatchMembersResponse>(`${a(accountId)}/members/batch-remove`, { user_ids: userIds })
+export function batchRemoveMembers(accountId: string, userIds: string[], reason?: string): Promise<BatchMembersResponse> {
+  return http.post<BatchMembersResponse>(`${a(accountId)}/members/batch-remove`, { user_ids: userIds, reason: reason ?? '' })
 }
 
 /** MEMB-021 批量变更角色 */

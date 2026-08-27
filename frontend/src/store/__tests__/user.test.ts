@@ -101,6 +101,16 @@ describe('useUserStore — iam4j 操作员会话', () => {
     expect(store.userInfo).toBeNull()
   })
 
+  it('adoptToken: 嵌入会话令牌进内存态, 不落 localStorage, 角色为空 fail-closed', () => {
+    const store = useUserStore()
+    store.adoptToken('embed-token-x')
+    expect(store.accessToken).toBe('embed-token-x')
+    expect(store.hasToken).toBe(true)
+    expect(store.roles).toEqual([])
+    expect(store.can('PLATFORM_ADMIN')).toBe(false)
+    expect(localStorage.getItem('iam4j:access_token')).toBeNull()
+  })
+
   it('localStorage 恢复: 刷新后 roles 从存储读回 (非法 JSON 兜底空)', () => {
     localStorage.setItem('iam4j:access_token', 'tok-5')
     localStorage.setItem('iam4j:roles', JSON.stringify(['SUPER_ADMIN']))

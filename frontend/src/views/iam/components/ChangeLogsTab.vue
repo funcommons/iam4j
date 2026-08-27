@@ -45,7 +45,7 @@ const total = ref(0)
 const loading = ref(false)
 const pagination = reactive({ page: 1, size: 20 })
 
-const formatDate = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '-')
+const formatDate = (iso?: string | number) => (iso ? new Date(iso).toLocaleString() : '-')
 
 async function reload() {
   loading.value = true

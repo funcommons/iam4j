@@ -13,8 +13,8 @@ function withId(accountId: string): string {
   return `${BASE}/${encodeURIComponent(accountId)}`
 }
 
-/** ACCT-001 创建账户（type 缺省由后端决定；控制台默认建企业账户） */
-export function createAccount(name: string, type: 'PERSONAL' | 'ENTERPRISE' = 'ENTERPRISE'): Promise<AccountAdminDto> {
+/** ACCT-001 创建账户（后端仅接受 type=ENTERPRISE；PERSONAL 由 USER-001 自动创建） */
+export function createAccount(name: string, type: 'ENTERPRISE' = 'ENTERPRISE'): Promise<AccountAdminDto> {
   return http.post<AccountAdminDto>(BASE, { name, type })
 }
 
@@ -33,9 +33,16 @@ export function upgradeToEnterprise(accountId: string): Promise<AccountAdminDto>
   return http.post<AccountAdminDto>(`${withId(accountId)}/upgrade-to-enterprise`)
 }
 
-/** ACCT-007 账户停用/启用（PATCH /{id}/status，需 PLATFORM_ADMIN）；后端枚举见 ChangeAccountStatusRequest */
-export function changeAccountStatus(accountId: string, action: 'ACTIVATE' | 'DEACTIVATE'): Promise<AccountAdminDto> {
-  return http.patch<AccountAdminDto>(`${withId(accountId)}/status`, { action })
+/**
+ * ACCT-007 账户状态变更（需 PLATFORM_ADMIN）。
+ * 后端 ChangeAccountStatusRequest: { status: ACTIVE|FROZEN|CANCELLED, reason }（实测核对）。
+ */
+export function changeAccountStatus(
+  accountId: string,
+  status: 'ACTIVE' | 'FROZEN' | 'CANCELLED',
+  reason?: string,
+): Promise<AccountAdminDto> {
+  return http.patch<AccountAdminDto>(`${withId(accountId)}/status`, { status, reason: reason ?? '' })
 }
 
 /** ACCT-005 账户变更日志 */
@@ -43,13 +50,17 @@ export function listAccountChangeLogs(accountId: string, page = 1, size = 20): P
   return http.get<PageVo<AccountChangeLogDto>>(`${withId(accountId)}/change-logs`, { page, size })
 }
 
-// ============ 地址簿 ============
+// ============ 地址簿（实测字段: recipient/province/city/district/street/detail/postal_code/contact_phone/is_default） ============
 
 export interface AddressPayload {
-  contact_name: string
-  phone: string
-  region?: string
+  recipient: string
+  contact_phone: string
+  province?: string
+  city?: string
+  district?: string
+  street?: string
   detail?: string
+  postal_code?: string
   is_default?: boolean
 }
 
@@ -87,7 +98,7 @@ export function listAccountTags(accountId: string): Promise<AccountTagDto[]> {
   return http.get<AccountTagDto[]>(`${withId(accountId)}/tags`)
 }
 
-/** ACCT-014 设置标签（全量覆盖，需 ACCOUNT_ADMIN） */
-export function setAccountTags(accountId: string, tags: number[]): Promise<number[]> {
-  return http.put<number[]>(`${withId(accountId)}/tags`, { tags })
+/** ACCT-014 设置标签（需 ACCOUNT_ADMIN）。{ tagIds } 为字典标签 id 全量覆盖（实测核对） */
+export function setAccountTags(accountId: string, tagIds: number[]): Promise<AccountTagDto[]> {
+  return http.put<AccountTagDto[]>(`${withId(accountId)}/tags`, { tagIds })
 }

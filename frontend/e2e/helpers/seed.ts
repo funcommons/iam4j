@@ -105,18 +105,25 @@ export async function createAccount(ctx: SeedContext, name: string): Promise<str
   return env.data.account_id
 }
 
-/** 创建用户（随机 11 位手机号：1[3-9]\d{9}） */
-export async function createUser(ctx: SeedContext, nickname: string): Promise<string> {
-  const phone = `13${String(Date.now()).slice(-8)}${Math.floor(Math.random() * 10)}`
-  if (!/^1[3-9]\d{9}$/.test(phone)) throw new Error(`generated invalid phone: ${phone}`)
-  const resp = await fetch(`${BASE_BE}/v1/users`, {
-    method: 'POST',
-    headers: authHeaders(ctx.token),
-    body: JSON.stringify({ nickname, phone }),
-  })
-  const env = (await resp.json()) as { code: number; message?: string; data?: { user_id: string } }
-  if (env.code !== 0 || !env.data) throw new Error(`createUser failed: ${env.code} ${env.message ?? ''}`)
-  return env.data.user_id
+/** 创建用户（随机 11 位手机号：1[3-9]\d{9}），返回 user_id + phone。10500 限流自动退避重试 */
+export async function createUser(ctx: SeedContext, nickname: string): Promise<{ userId: string; phone: string }> {
+  for (let attempt = 0; ; attempt++) {
+    const phone = `13${String(Date.now()).slice(-8)}${Math.floor(Math.random() * 10)}`
+    if (!/^1[3-9]\d{9}$/.test(phone)) throw new Error(`generated invalid phone: ${phone}`)
+    const resp = await fetch(`${BASE_BE}/v1/users`, {
+      method: 'POST',
+      headers: authHeaders(ctx.token),
+      body: JSON.stringify({ nickname, phone }),
+    })
+    const env = (await resp.json()) as { code: number; message?: string; data?: { user_id: string } }
+    if (env.code === 0 && env.data) return { userId: env.data.user_id, phone }
+    const waitSec = Number(env.message?.match(/(\d+)\s*秒/)?.[1] ?? 0)
+    if (env.code === 10500 && waitSec > 0 && attempt < 5) {
+      await new Promise((r) => setTimeout(r, (waitSec + 1) * 1000))
+      continue
+    }
+    throw new Error(`createUser failed: ${env.code} ${env.message ?? ''}`)
+  }
 }
 
 /** 新账户邀请首个成员: 无角色则先建 member 角色再邀请（返回 PENDING membership 行） */
@@ -143,5 +150,33 @@ export async function inviteFirstMember(ctx: SeedContext, accountId: string, use
   if (env.code !== 0) throw new Error(`invite failed: ${env.code} ${env.message ?? ''}`)
 }
 
-export const api = { login, ensureToken, authPage, createAccount, createUser, inviteFirstMember, waitForBackend, BASE_BE }
+/** 取第一个角色，无则创建 member 角色并返回 role_id */
+export async function ensureRole(ctx: SeedContext, accountId: string): Promise<string> {
+  const rolesResp = await fetch(`${BASE_BE}/v1/accounts/${accountId}/roles`, { headers: authHeaders(ctx.token) })
+  const rolesEnv = (await rolesResp.json()) as { code: number; data?: { role_id: string }[] }
+  const existing = rolesEnv.data?.[0]?.role_id
+  if (existing) return existing
+  const createResp = await fetch(`${BASE_BE}/v1/accounts/${accountId}/roles`, {
+    method: 'POST',
+    headers: authHeaders(ctx.token),
+    body: JSON.stringify({ name: 'member', display_name: '成员' }),
+  })
+  const createEnv = (await createResp.json()) as { code: number; message?: string; data?: { role_id: string } }
+  if (createEnv.code !== 0 || !createEnv.data) throw new Error(`createRole failed: ${createEnv.code} ${createEnv.message ?? ''}`)
+  return createEnv.data.role_id
+}
+
+/** 创建自定义角色（避开系统角色）并返回 role_id */
+export async function createCustomRole(ctx: SeedContext, accountId: string, name: string): Promise<string> {
+  const resp = await fetch(`${BASE_BE}/v1/accounts/${accountId}/roles`, {
+    method: 'POST',
+    headers: authHeaders(ctx.token),
+    body: JSON.stringify({ name, display_name: name }),
+  })
+  const env = (await resp.json()) as { code: number; message?: string; data?: { role_id: string } }
+  if (env.code !== 0 || !env.data) throw new Error(`createCustomRole failed: ${env.code} ${env.message ?? ''}`)
+  return env.data.role_id
+}
+
+export const api = { login, ensureToken, authPage, createAccount, createUser, inviteFirstMember, ensureRole, createCustomRole, waitForBackend, BASE_BE }
 export default api

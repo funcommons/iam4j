@@ -113,8 +113,8 @@ async function doSave() {
   saving.value = true
   try {
     if (editing.value) {
+      // 后端 UpdateRoleRequest 仅 displayName/sortOrder — name 不可改
       await updateRole(props.accountId, editing.value.role_id, {
-        name: form.name.trim(),
         display_name: form.displayName.trim() || form.name.trim(),
       })
       toast.success(t('iam.roles-saved'))

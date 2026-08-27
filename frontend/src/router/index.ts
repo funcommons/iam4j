@@ -243,12 +243,14 @@ router.beforeEach(async (to, _from) => {
   // 嵌入模式: 解析外观参数 (brand/mode/language), 即时生效不持久化
   const embed = useEmbedParams()
   embed.applyFromRoute(to)
+  const userStore = useUserStore()
 
-  // 嵌入模式 (基础级): URL 带 access_token → 写入 embedAuth store (/console/page/*)
+  // 嵌入模式 (基础级): URL 带 access_token → 写入 embedAuth + user store (/console/page/*)
   const urlToken = to.query.access_token
   if (typeof urlToken === 'string' && urlToken.length > 0) {
     const embedAuth = useEmbedAuthStore()
     embedAuth.setToken(urlToken, undefined)
+    userStore.adoptToken(urlToken)
   }
 
   // 功能开关: 关闭的功能直接重定向到 /console/app/dashboard
@@ -256,8 +258,6 @@ router.beforeEach(async (to, _from) => {
   if (feature && !isFeatureEnabled(feature)) {
     return { path: '/console/app/dashboard', replace: true }
   }
-
-  const userStore = useUserStore()
 
   // /console/* 与 /dev/* 均需操作员会话
   const isProtected =

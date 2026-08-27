@@ -47,11 +47,14 @@ export function togglePlatform(platformId: string, active: boolean): Promise<Pla
   })
 }
 
-/** PLAT-007 平台审计日志 */
+/**
+ * PLAT-007 平台审计日志。
+ * 注意: query 走 @ModelAttribute 绑定（不走 Jackson snake），参数名为 camelCase platformId（实测核对）。
+ */
 export function listPlatformAuditLogs(page = 1, size = 20, platformId?: string): Promise<PageVo<PlatformAuditLogDto>> {
   return http.get<PageVo<PlatformAuditLogDto>>(`${ADMIN_BASE}/audit-logs`, {
     page,
     size,
-    platform_id: platformId || undefined,
+    platformId: platformId || undefined,
   })
 }
