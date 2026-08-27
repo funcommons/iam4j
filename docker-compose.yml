@@ -1,0 +1,58 @@
+# ====================================================================
+# iam4j 本地一键环境：PostgreSQL + Redis + iam4j-app（service 模式）
+#   用法：cd backend && docker build -t iam4j-app .
+#         docker compose up -d
+#   密钥通过环境变量注入（SecretStartupGuard 会拒绝 change-me 默认值）
+# ====================================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: iam4j
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: test@2026
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d iam4j"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  iam4j-app:
+    image: iam4j-app:latest
+    build: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: service
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: iam4j
+      DB_USER: admin
+      DB_PASSWORD: test@2026
+      # 密钥必须注入真实值，否则 SecretStartupGuard 拒绝启动
+      IAM4J_JWT_SECRET: ${IAM4J_JWT_SECRET:?请设置 IAM4J_JWT_SECRET 环境变量}
+      IAM4J_HASH_SALT: ${IAM4J_HASH_SALT:?请设置 IAM4J_HASH_SALT 环境变量}
+      IAM4J_AES_KEY: ${IAM4J_AES_KEY:?请设置 IAM4J_AES_KEY 环境变量}
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:

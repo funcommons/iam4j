@@ -1,0 +1,94 @@
+# ====================================================================
+# iam4j service 模式（独立 HTTP 服务）
+#   - 监听 HTTP（默认 8080）
+#   - 承载 74 个 S2S API
+#   - 由 spring.profiles.active=service 触发
+# ====================================================================
+
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    context-path: /
+  # P1 观测性：优雅停机（SIGTERM 后停止接新请求，等存量请求完成）
+  shutdown: graceful
+
+spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  datasource:
+    druid:
+      # P0 安全加固：service（对外）模式整体关闭 Druid 监控台 —
+      # 弱口令 + 无 IP 白名单的监控页不应暴露在公网路径
+      stat-view-servlet:
+        enabled: false
+
+iam4j:
+  deploy:
+    mode: service
+  auth:
+    # 控制台操作员密钥（IamAuthController）— 生产必改，默认值会被 SecretStartupGuard 拒绝
+    operator-key: ${IAM4J_OPERATOR_KEY:change-me-operator-key}
+  security:
+    # P0 安全加固：密钥 fail-fast（SecretStartupGuard）。
+    # 环境变量未注入真实密钥（仍为 change-me-...）时拒绝启动。
+    # 本地/集成测试可设 IAM4J_ALLOW_DEFAULT_SECRETS=true 放开。
+    allow-default-secrets: ${IAM4J_ALLOW_DEFAULT_SECRETS:false}
+
+# ====================================================================
+# framework4j — service 模式启用 access-token + rate-limit + idempotency
+# 集成测试 AccessTokenFlowIntegrationTest / RateLimitIntegrationTest
+# ====================================================================
+framework4j:
+  access-token:
+    enabled: true
+    redis-name: default
+    secret-key: ${IAM4J_JWT_SECRET:change-me-min-32-chars-bbbbbbbbbbbbbbbbbbbbbbbb}
+    hash-salt: ${IAM4J_HASH_SALT:change-me-cccccccccccccccccccccccc}
+    policies:
+      WEB:
+        key: [uid]
+        expire-time: 7200
+        auto-renew: false
+    path-patterns:
+      - /v1/**
+    exclude-path-patterns:
+      - /v1/health
+      - /v1/auth/login
+  rate-limit:
+    enabled: true
+    whitelist-paths:
+      - /v1/health
+      - /v1/auth/login
+      - /actuator/**
+    whitelist-ips: []
+  # P1 防重：客户端带 Idempotency-Key 头时强制幂等（缺失该头的请求放行，
+  # 由前端统一注入 — 见 documents/前端设计方案.md §五.6）
+  idempotency:
+    path-patterns:
+      - /v1/**
+
+# ====================================================================
+# Actuator — P1 观测性：暴露 prometheus 抓取端点
+# ====================================================================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+
+# ====================================================================
+# springdoc / Knife4j — OpenAPI 文档
+# ====================================================================
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+  packages-to-scan: fun.commons.iam4j.app.web.controller
+
+knife4j:
+  enable: true
+  setting:
+    language: zh_cn
