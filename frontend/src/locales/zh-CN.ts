@@ -472,6 +472,8 @@ export default {
     'members-invite-submit': '邀请',
     'members-invited': '邀请已发出',
     'members-invite-invalid': '请填写 user_id 并选择角色',
+    'members-invite-user-ph': 'user_id 或手机号',
+    'members-invite-user-notfound': '该手机号未注册，请改用「批量导入」（自动建用户）',
     'members-user-required': '请输入 user_id',
     'members-role-required': '请选择角色',
     'members-batch-import': '批量导入',

@@ -68,4 +68,6 @@ public class MyIamUserServiceImpl implements IamUserService {
     @Override public void changeStatus(String userId, ChangeUserStatusRequest req) {}
     @Override public MergeUsersResponse merge(MergeUsersRequest req) { return null; }
     @Override public RealNameStatusDto getRealNameStatus(String userId) { return null; }
+
+    @Override public Optional<UserResolveDto> resolveByPhone(String phone) { return Optional.empty(); }
 }

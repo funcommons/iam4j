@@ -2,6 +2,24 @@
 
 格式参考 Keep a Changelog；版本号独立于 framework4j（后端框架基线见各条目）。
 
+## [v1.5.2] - 2026-08-28
+
+### 新增
+
+- 前端 CI 门禁：`frontend-ci.yml` 两条腿——`verify`（lint+typecheck+369 单测）与 `e2e`（真实后端 jar + PG/Redis 容器 + vite + Playwright 全量 63 例，失败上传产物）
+- API-USER-020 `GET /v1/users/resolve?phone=`：手机号解析用户最小视图（userId 字符串化防 JS 精度截断；未注册 data=null 引导走批量导入）；client 门面三实现贯通
+- 邀请成员支持输入手机号（前端自动解析为 user_id，未注册给出生动引导）
+
+### 修复
+
+- SDK FcSelect attrs 双透传（根节点与内层 el-select 各挂一份 data-testid）→ `inheritAttrs: false`
+- sample 演示应用补 IamUserService.resolveByPhone 桩实现
+
+### 质量
+
+- 人性化循环（见 2fc0cb2）：P0 防丢×2 / P1 提效×4 / P2 打磨×1，SDK 新增 FcCopyable 与 FcDrawer 可否决 beforeClose
+- 测试基线：后端 408（identity 331 + app 77）· 前端 369 · Playwright 63/63
+
 ## [v1.5.1] - 2026-08-27
 
 第三批优化（平台接入凭证 + token 会话收口）。

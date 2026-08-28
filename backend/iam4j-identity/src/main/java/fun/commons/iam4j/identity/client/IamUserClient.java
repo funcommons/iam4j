@@ -18,6 +18,9 @@ public interface IamUserClient {
     /** 编程式查询 — 不存在返回 empty，避免异常控制流。 */
     Optional<UserDto> findById(String id);
 
+    /** USER-020 手机号解析用户（邀请/绑定）；未注册/格式非法返回 empty。 */
+    Optional<UserResolveDto> resolveByPhone(String phone);
+
     UserDto update(String id, UpdateUserRequest req);
 
     UserPhoneDto bindPhone(String userId, BindPhoneRequest req);

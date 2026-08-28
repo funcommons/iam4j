@@ -624,6 +624,28 @@ public class IamUserServiceImpl implements IamUserService {
     }
 
     // ============================================================
+    // USER-020 手机号解析用户（邀请场景）
+    // ============================================================
+    private static final java.util.regex.Pattern PHONE_RE = java.util.regex.Pattern.compile("^1[3-9]\\d{9}$");
+
+    @Override
+    public java.util.Optional<UserResolveDto> resolveByPhone(String phone) {
+        if (phone == null || !PHONE_RE.matcher(phone).matches()) {
+            return java.util.Optional.empty();
+        }
+        IamUserPhoneDO phoneRow = phoneMapper.selectByPhoneHash(sha256Hex(phone));
+        if (phoneRow == null) {
+            return java.util.Optional.empty();
+        }
+        IamUserDO user = userMapper.selectById(phoneRow.getUserId());
+        if (user == null) {
+            return java.util.Optional.empty();
+        }
+        return java.util.Optional.of(new UserResolveDto(
+                String.valueOf(user.getId()), user.getNickname(), user.getStatus()));
+    }
+
+    // ============================================================
     // helpers
     // ============================================================
     private IamUserDO mustGetUser(long uid) {

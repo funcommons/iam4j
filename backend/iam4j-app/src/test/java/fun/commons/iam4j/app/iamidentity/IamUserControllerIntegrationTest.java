@@ -59,6 +59,7 @@ class IamUserControllerIntegrationTest {
     private static final ParameterizedTypeReference<ApiResponse<List<UserThirdPartyBindDto>>> BIND_LIST = new ParameterizedTypeReference<>() {};
     private static final ParameterizedTypeReference<ApiResponse<List<UserTagDto>>> TAG_LIST = new ParameterizedTypeReference<>() {};
     private static final ParameterizedTypeReference<ApiResponse<List<UserAccountDto>>> ACCOUNT_LIST = new ParameterizedTypeReference<>() {};
+    private static final ParameterizedTypeReference<ApiResponse<UserResolveDto>> RESOLVE_DTO = new ParameterizedTypeReference<>() {};
     private static final ParameterizedTypeReference<ApiResponse<UserDefaultAccountDto>> DEFAULT_ACCT = new ParameterizedTypeReference<>() {};
     private static final ParameterizedTypeReference<ApiResponse<RealNameStatusDto>> RN_STATUS = new ParameterizedTypeReference<>() {};
     private static final ParameterizedTypeReference<ApiResponse<MergeUsersResponse>> MERGE_RESP = new ParameterizedTypeReference<>() {};
@@ -283,6 +284,27 @@ class IamUserControllerIntegrationTest {
                 base + "/v1/users", HttpMethod.POST,
                 new HttpEntity<>(new CreateUserRequest("bad", "12345", null, null), json()), USER_DTO);
         assertThat(resp.getBody().getCode()).isNotEqualTo(0);
+    }
+
+    // ============================================================
+    // USER-020 手机号解析
+    // ============================================================
+    @Test
+    @DisplayName("USER-020 已注册手机号 → 返回最小视图")
+    void user_020_resolveByPhone() {
+        ResponseEntity<ApiResponse<UserResolveDto>> resp = http.exchange(
+                base + "/v1/users/resolve?phone=" + phone, HttpMethod.GET, null, RESOLVE_DTO);
+        assertThat(resp.getBody().getCode()).isEqualTo(0);
+        assertThat(resp.getBody().getData().userId()).isEqualTo(userId);
+    }
+
+    @Test
+    @DisplayName("USER-020 未注册手机号 → data=null（不抛 404）")
+    void user_020_resolveUnknownPhone() {
+        ResponseEntity<ApiResponse<UserResolveDto>> resp = http.exchange(
+                base + "/v1/users/resolve?phone=13899990000", HttpMethod.GET, null, RESOLVE_DTO);
+        assertThat(resp.getBody().getCode()).isEqualTo(0);
+        assertThat(resp.getBody().getData()).isNull();
     }
 
     private static String maskPhone(String phone) {

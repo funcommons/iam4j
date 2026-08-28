@@ -142,7 +142,8 @@
     <FcDialog :close-on-click-modal="false" v-model:open="inviteVisible" :title="t('iam.members-invite')" width="440px">
       <el-form ref="inviteFormRef" :model="inviteForm" :rules="inviteRules" label-width="80px" @submit.prevent>
         <el-form-item class="fc-form-item" label="user_id" prop="userId">
-          <el-input class="fc-input" v-model="inviteForm.userId" data-testid="members-invite-user" @keyup.enter="doInvite" />
+          <el-input class="fc-input" v-model="inviteForm.userId" data-testid="members-invite-user"
+            :placeholder="t('iam.members-invite-user-ph')" @keyup.enter="doInvite" />
         </el-form-item>
         <el-form-item class="fc-form-item" :label="t('iam.members-role')" prop="roleId">
           <FcSelect v-model="inviteForm.roleId" :options="roleOptions" data-testid="members-invite-role" />
@@ -303,6 +304,7 @@ import {
   FcFilterBar, FcButton, FcSelect, FcTag, FcEmpty, FcDialog, FcDrawer, FcPagination, FcCopyable, toast,
 } from '@/components/sdk'
 import { useUserStore } from '@/store/user'
+import { resolveUserByPhone } from '@/api/user'
 import { parseImportLines, toImportPayload, type ImportRow } from '@/utils/import-parser'
 import {
   batchChangeMemberRole,
@@ -472,9 +474,30 @@ function onSelectionChange(sel: MembershipDto[]) {
 async function doInvite() {
   const valid = await inviteFormRef.value?.validate().then(() => true).catch(() => false)
   if (!valid) return
+
+  // P1 人性化：输入手机号 → 先解析为 user_id（未注册则引导走批量导入自动建用户）
+  let targetUserId = inviteForm.userId.trim()
+  if (/^1[3-9]\d{9}$/.test(targetUserId)) {
+    inviting.value = true
+    try {
+      const resolved = await resolveUserByPhone(targetUserId)
+      if (!resolved) {
+        toast.warning(t('iam.members-invite-user-notfound'))
+        return
+      }
+      targetUserId = String(resolved.user_id)
+      inviteForm.userId = targetUserId
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : t('iam.action-failed'))
+      return
+    } finally {
+      inviting.value = false
+    }
+  }
+
   inviting.value = true
   try {
-    await inviteMember(props.accountId, inviteForm.userId.trim(), inviteForm.roleId, inviteForm.remark.trim() || undefined)
+    await inviteMember(props.accountId, targetUserId, inviteForm.roleId, inviteForm.remark.trim() || undefined)
     toast.success(t('iam.members-invited'))
     inviteVisible.value = false
     inviteForm.userId = ''

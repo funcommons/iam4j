@@ -77,4 +77,12 @@ public interface IamUserService {
 
     /** USER-019 — 实名状态查询 */
     RealNameStatusDto getRealNameStatus(String userId);
+
+    /**
+     * USER-020 — 手机号解析用户（邀请/绑定场景）。
+     *
+     * @return 用户最小视图（id/昵称/状态）；未注册或格式非法返回
+     *         {@code Optional.empty()}，调用方据此引导"走创建/导入"分支。
+     */
+    Optional<UserResolveDto> resolveByPhone(String phone);
 }

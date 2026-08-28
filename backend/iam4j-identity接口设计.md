@@ -19,6 +19,7 @@
 | v1.0.0 | 2026-07-09 | 架构组 | 初始版本，覆盖用户/账户/成员/实名/三方平台全量接口 |
 | v1.1.0 | 2026-07-11 | 架构组 | 补全 71 API 详细契约到 §10（每 API 9 字段：路径/方法/请求/响应/错误码/鉴权/限流/幂等/审计） |
 | v1.5.0 | 2026-08-27 | 架构组 | 新增 §3.7 认证/统计/审计域（AUTH-001/STAT-001/AUDIT-001）；AUTH-001 升级为操作员凭证体系（**Breaking**：请求体 roles 失效，响应新增 operator_name）；MEMB-021 增加 updatedSince 增量游标；平台接入凭证 PLAT-008~011（V8 `iami_platform_credential`，secret 仅签发/轮换返回一次） |
+| v1.5.2 | 2026-08-28 | 架构组 | 新增 API-USER-020 手机号解析用户（邀请场景）；前端 CI（verify + Playwright 全量） |
 
 ---
 
@@ -259,8 +260,9 @@ User ──1:N── Phone
 | 72 | API-AUTH-001 | /v1/auth/login | POST | 控制台操作员登录（iami_operator 凭证，服务端固定角色） | 公开端点（白名单+限流） | iam-admin 控制台 |
 | 73 | API-STAT-001 | /v1/stats/console | GET | 控制台聚合统计（totals + 30 天增长 + 类型分布 + 成员 Top5） | WEB anyRole SUPER_ADMIN/PLATFORM_ADMIN | 运营后台 |
 | 74 | API-AUDIT-001 | /v1/audit/logs | GET | 统一审计查询（账户/实名/成员/平台/控制台五源 UNION） | WEB anyRole SUPER_ADMIN/PLATFORM_ADMIN | 运营后台 |
+| 79 | API-USER-020 | /v1/users/resolve?phone= | GET | 手机号解析用户（最小视图，userId 字符串化防 JS 精度截断；未注册 data=null） | WEB | 控制台/应用层 |
 
-**总计：78 个接口**
+**总计：79 个接口**
 
 ---
 

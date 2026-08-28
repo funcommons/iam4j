@@ -49,6 +49,18 @@ public class IamUserController {
     }
 
     // ============================================================
+    // USER-020 GET /v1/users/resolve?phone= — 手机号解析用户（邀请场景）
+    // 精确字面量路由，优先于 /{userId} 匹配；未注册返回 data=null（不抛 404，
+    // 让前端区分"可邀请新建"与"参数错误"）。
+    // ============================================================
+    @RequiresToken("WEB")
+    @RateLimit(scope = "user", limit = 30, window = "1m")
+    @GetMapping("/resolve")
+    public ApiResponse<UserResolveDto> resolveByPhone(@RequestParam String phone) {
+        return ApiResponse.success(userService.resolveByPhone(phone).orElse(null));
+    }
+
+    // ============================================================
     // USER-003 PATCH /v1/users/{userId} — 更新用户基本信息
     // ============================================================
     @RequiresToken("WEB")

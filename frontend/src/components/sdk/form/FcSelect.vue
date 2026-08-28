@@ -15,7 +15,7 @@
 import { computed, useAttrs } from 'vue'
 import type { SelectOption } from './_types'
 
-defineOptions({ name: 'FcSelect' })
+defineOptions({ name: 'FcSelect', inheritAttrs: false })
 
 export interface FcSelectProps {
   modelValue: any

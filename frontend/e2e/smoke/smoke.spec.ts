@@ -201,6 +201,7 @@ test.describe('iam4j 冒烟 — 写路径契约闭环（账户详情域）', () 
     const ctx = await api.login()
     const accountId = await api.createAccount(ctx, `E2E_IMP_${Date.now() % 1_000_000}`)
     const { phone } = await api.createUser(ctx, `imp_${Date.now() % 100000}`)
+    const { phone: invitePhone } = await api.createUser(ctx, `inv_${Date.now() % 100000}`)
     // 先建一个角色供导入使用
     const roleId = await api.ensureRole(ctx, accountId)
     await login(page)
@@ -221,6 +222,14 @@ test.describe('iam4j 冒烟 — 写路径契约闭环（账户详情域）', () 
     await expect(page.getByTestId('members-import-preview').locator('.cell-error')).toHaveCount(0)
     await page.getByTestId('members-import-submit').click()
     await expect(page.locator('.el-message').filter({ hasText: '导入完成: 1' })).toBeVisible({ timeout: 15_000 })
+
+    // USER-020 邀请按手机号：解析 → 邀请成功
+    await page.getByTestId('members-invite').click()
+    await page.getByTestId('members-invite-user').fill(invitePhone)
+    await page.getByTestId('members-invite-role').click()
+    await page.getByRole('option').filter({ hasText: '成员' }).first().click()
+    await page.getByTestId('members-invite-submit').click()
+    await expect(page.locator('.el-message').filter({ hasText: '邀请已发出' })).toBeVisible({ timeout: 15_000 })
     await expect(
       page.getByTestId('members-table').locator('tbody tr').filter({ hasText: phone.slice(0, 3) }),
     ).toHaveCount(0, { timeout: 1_000 }).catch(() => { /* 表格展示 user_id 而非 phone，行存在即可 */ })

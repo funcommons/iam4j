@@ -472,6 +472,8 @@ export default {
     'members-invite-submit': 'Invite',
     'members-invited': 'Invitation sent',
     'members-invite-invalid': 'Please enter user_id and pick a role',
+    'members-invite-user-ph': 'user_id or phone number',
+    'members-invite-user-notfound': 'Phone not registered — use Bulk Import (auto-creates users)',
     'members-user-required': 'user_id required',
     'members-role-required': 'Role required',
     'members-batch-import': 'Bulk Import',

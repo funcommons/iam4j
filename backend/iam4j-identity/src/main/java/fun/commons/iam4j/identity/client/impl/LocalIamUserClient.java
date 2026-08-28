@@ -21,6 +21,7 @@ public class LocalIamUserClient implements IamUserClient {
     @Override public UserDto create(CreateUserRequest req) { return userService.create(req); }
     @Override public UserDto getById(String id) { return userService.getById(id); }
     @Override public Optional<UserDto> findById(String id) { return userService.findById(id); }
+    @Override public Optional<UserResolveDto> resolveByPhone(String phone) { return userService.resolveByPhone(phone); }
     @Override public UserDto update(String id, UpdateUserRequest req) { return userService.update(id, req); }
     @Override public UserPhoneDto bindPhone(String userId, BindPhoneRequest req) { return userService.bindPhone(userId, req); }
     @Override public void unbindPhone(String userId, String phoneId) { userService.unbindPhone(userId, phoneId); }

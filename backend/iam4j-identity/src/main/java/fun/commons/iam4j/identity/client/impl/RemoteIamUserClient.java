@@ -28,6 +28,13 @@ public class RemoteIamUserClient implements IamUserClient {
     @Override public UserDto getById(String id) {
         return http.get(remoteUrl + "/v1/users/" + id, UserDto.class);
     }
+    @Override public Optional<UserResolveDto> resolveByPhone(String phone) {
+        try {
+            return Optional.ofNullable(http.get(remoteUrl + "/v1/users/resolve?phone=" + phone, UserResolveDto.class));
+        } catch (RuntimeException e) {
+            return Optional.empty();
+        }
+    }
     @Override public Optional<UserDto> findById(String id) {
         // 远端 10400 NOT_FOUND 视为 empty（HttpTransport 应转为 ApiException，此处兜底 catch）
         try {

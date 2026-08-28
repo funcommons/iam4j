@@ -1238,4 +1238,37 @@ class IamUserServiceImplTest {
         service.unbindThirdParty("1000", "1");
         // Just verifying no NPE when platform is null
     }
+
+    // ============================================================
+    // USER-020 resolveByPhone（邀请场景）
+    // ============================================================
+    @Nested
+    @DisplayName("USER-020 resolveByPhone")
+    class ResolveByPhone {
+
+        @Test
+        @DisplayName("格式非法 / 未注册 → empty（不抛异常）")
+        void invalid_or_unknown_empty() {
+            assertThat(service.resolveByPhone("12345")).isEmpty();
+            assertThat(service.resolveByPhone(null)).isEmpty();
+            assertThat(service.resolveByPhone("13800000001")).isEmpty();
+            verify(userMapper, never()).selectById(any());
+        }
+
+        @Test
+        @DisplayName("已注册 → 返回最小视图（id/昵称/状态），不回传手机号")
+        void resolves_minimal_view() {
+            org.mockito.Mockito.when(phoneMapper.selectByPhoneHash(org.mockito.ArgumentMatchers.anyString()))
+                    .thenReturn(new fun.commons.iam4j.identity.entity.IamUserPhoneDO() {{ setId(1L); setUserId(100L); }});
+            IamUserDO user = new IamUserDO();
+            user.setId(100L); user.setNickname("alice"); user.setStatus("ACTIVE");
+            org.mockito.Mockito.when(userMapper.selectById(100L)).thenReturn(user);
+
+            var out = service.resolveByPhone("13800000001");
+            assertThat(out).isPresent();
+            assertThat(out.get().userId()).isEqualTo("100");
+            assertThat(out.get().nickname()).isEqualTo("alice");
+            assertThat(out.get().status()).isEqualTo("ACTIVE");
+        }
+    }
 }

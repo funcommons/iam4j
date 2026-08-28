@@ -29,6 +29,17 @@ export function getUser(userId: string): Promise<UserDto> {
   return http.get<UserDto>(withId(userId))
 }
 
+/** USER-020 手机号解析用户（邀请场景）；未注册/格式非法返回 null */
+export interface UserResolveVo {
+  user_id: number | string
+  nickname: string
+  status: string
+}
+
+export function resolveUserByPhone(phone: string): Promise<UserResolveVo | null> {
+  return http.get<UserResolveVo | null>(`${BASE}/resolve`, { phone })
+}
+
 /** USER-003 更新基本信息 */
 export function updateUser(userId: string, payload: UpdateUserPayload): Promise<UserDto> {
   return http.patch<UserDto>(withId(userId), payload)
