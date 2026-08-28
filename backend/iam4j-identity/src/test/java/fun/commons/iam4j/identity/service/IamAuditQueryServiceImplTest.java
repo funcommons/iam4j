@@ -70,6 +70,32 @@ class IamAuditQueryServiceImplTest {
     }
 
     @Test
+    @DisplayName("toTime 三形态：OffsetDateTime / java.sql.Timestamp / java.util.Date / null")
+    void toTime_variants() {
+        OffsetDateTime now = OffsetDateTime.now();
+        java.sql.Timestamp ts = java.sql.Timestamp.from(now.toInstant().truncatedTo(java.time.temporal.ChronoUnit.MILLIS));
+        java.util.Date date = new java.util.Date(now.toInstant().truncatedTo(java.time.temporal.ChronoUnit.MILLIS).toEpochMilli());
+
+        Map<String, Object> withTs = row("ACCOUNT", "A2", now);
+        withTs.put("created_at", ts);
+        Map<String, Object> withDate = row("MEMBERSHIP", "A3", now);
+        withDate.put("created_at", date);
+        Map<String, Object> withNull = row("PLATFORM", "A4", null);
+
+        when(mapper.count(isNull(), isNull(), isNull(), isNull(), isNull())).thenReturn(4L);
+        when(mapper.search(isNull(), isNull(), isNull(), isNull(), isNull(), org.mockito.ArgumentMatchers.anyInt(), org.mockito.ArgumentMatchers.anyInt()))
+                .thenReturn(List.of(row("ACCOUNT", "A1", now), withTs, withDate, withNull));
+
+        List<AuditLogDto> records = service.search(new AuditLogQuery(null, null, null, null, null, 1, 20)).getRecords();
+
+        assertThat(records).hasSize(4);
+        assertThat(records.get(0).createdAt()).isEqualTo(now);
+        assertThat(records.get(1).createdAt().toInstant()).isEqualTo(now.toInstant().truncatedTo(java.time.temporal.ChronoUnit.MILLIS));
+        assertThat(records.get(2).createdAt().toInstant()).isEqualTo(now.toInstant().truncatedTo(java.time.temporal.ChronoUnit.MILLIS));
+        assertThat(records.get(3).createdAt()).isNull();
+    }
+
+    @Test
     @DisplayName("total=0 → 不发起明细查询，空页返回")
     void zero_total_skips_search() {
         when(mapper.count(eq("MEMBERSHIP"), eq("REMOVE"), eq(9L), any(), any())).thenReturn(0L);
