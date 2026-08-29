@@ -172,6 +172,9 @@ public class IamMembershipServiceImpl implements IamMembershipService {
         }
 
         writeAudit(row, "INVITE", null, snapshotMembership(row), OperatorContext.currentUserId(), "邀请成员");
+        emit("membership.invited", "membership", String.valueOf(row.getId()), java.util.Map.of(
+                "account_id", String.valueOf(row.getAccountId()), "user_id", String.valueOf(row.getUserId()),
+                "role_id", String.valueOf(row.getRoleId())));
         return toInvitationDto(row, req.userId(), role.getName());
     }
 
@@ -194,6 +197,8 @@ public class IamMembershipServiceImpl implements IamMembershipService {
         row.setUpdatedAt(row.getJoinedAt());
         membershipMapper.updateById(row);
         writeAudit(row, "ACCEPT", snapshotMembership(before), snapshotMembership(row), OperatorContext.currentUserId(), "接受邀请");
+        emit("membership.accepted", "membership", String.valueOf(row.getId()), java.util.Map.of(
+                "account_id", String.valueOf(row.getAccountId()), "user_id", String.valueOf(row.getUserId())));
         return toMembershipDto(row);
     }
 
@@ -258,6 +263,9 @@ public class IamMembershipServiceImpl implements IamMembershipService {
         row.setRoleId(roleId);
         membershipMapper.updateById(row);
         writeAudit(row, "ROLE_CHANGE", snapshotMembership(before), snapshotMembership(row), 0L, "改角色为 " + roleId);
+        emit("membership.role_changed", "membership", String.valueOf(row.getId()), java.util.Map.of(
+                "account_id", String.valueOf(row.getAccountId()), "user_id", String.valueOf(row.getUserId()),
+                "role_id", String.valueOf(roleId)));
         return toMembershipDto(row);
     }
 
@@ -300,6 +308,8 @@ public class IamMembershipServiceImpl implements IamMembershipService {
         row.setUpdatedAt(row.getLeftAt());
         membershipMapper.updateById(row);
         writeAudit(row, "REMOVE", snapshotMembership(before), snapshotMembership(row), 0L, reason);
+        emit("membership.removed", "membership", String.valueOf(row.getId()), java.util.Map.of(
+                "account_id", String.valueOf(row.getAccountId()), "user_id", String.valueOf(row.getUserId())));
     }
 
     @Override
@@ -533,6 +543,14 @@ public class IamMembershipServiceImpl implements IamMembershipService {
                     .collect(Collectors.toMap(IamAccountRoleDO::getId, r -> r));
 
         return rows.stream().map(row -> toMembershipDto(row, userMap, roleMap)).toList();
+    }
+
+    // P1-1 事件外发埋点（outbox disabled / 单测未装配时为 null → no-op）
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private transient fun.commons.iam4j.identity.service.IamOutboxService outbox;
+
+    private void emit(String eventType, String aggregateType, String aggregateId, java.util.Map<String, Object> data) {
+        if (outbox != null) outbox.record(eventType, aggregateType, aggregateId, data);
     }
 
     // ============================================================

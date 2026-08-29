@@ -2,6 +2,30 @@
 
 格式参考 Keep a Changelog；版本号独立于 framework4j（后端框架基线见各条目）。
 
+## [v1.6.0] - 2026-08-29
+
+竞品报告全部条目收口（B 文档自动化 / C 性能基线 / F 留存策略 / A Outbox）。
+
+### 新增
+
+- 事件外发（P1-1）：V9 `iami_event_outbox` + `iami_webhook_subscriber`；域服务同事务写事件
+  （user/account/membership 共 9 类事件）；`POST /v1/admin/outbox/dispatch` 签名投递
+  （HMAC-SHA256，重试退避 30s×2^n → DEAD）；订阅者表维护（events CSV / '*'）
+- 数据留存（P2-3）：`POST /v1/admin/retention/anonymize-cancelled` 匿名化注销满 N 天用户
+  （昵称头像抹除 + 手机/邮箱/绑定物理删除；默认 90 天，`iam4j.retention.enabled` 默认关）
+- OpenAPI：knife4j starter 进 app + 扫描 identity 控制器 → 81 端点 /v3/api-docs + Swagger UI
+- 性能基线：`scripts/perf-seed.sql` + `perf-check.sql`；审计 UNION/resolve/深分页实测数字与
+  触发式优化线（keyset / pg_trgm / total 缓存）沉淀 `documents/性能基线.md`
+
+### 修复
+
+- 审计投递失败分支显式保持 PENDING 状态（此前依赖 DB 现值，语义不显式）
+
+### 质量
+
+- 新增单测：outbox ×6（含签名头/退避/DEAD）+ retention ×3；后端基线 419
+- 实测确认 resolve/batch-import 走 `uk_phone_hash_active` 索引（0.17ms）；记录 bpchar 绑定陷阱
+
 ## [v1.5.2] - 2026-08-28
 
 ### 新增

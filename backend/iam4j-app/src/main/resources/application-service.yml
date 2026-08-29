@@ -50,6 +50,14 @@ iam4j:
     anonymize-after-days: ${IAM4J_RETENTION_DAYS:90}
     batch-size: 500
 
+  outbox:
+    # P1-1 事件外发（事务性发件箱）：默认关闭；启用后域变更写 iami_event_outbox，
+    # 运维 crontab 调 POST /v1/admin/outbox/dispatch 签名投递（重试退避→DEAD）
+    enabled: ${IAM4J_OUTBOX_ENABLED:false}
+    batch-size: 50
+    max-retry: 5
+    backoff-base-ms: 30000
+
 # ====================================================================
 # framework4j — service 模式启用 access-token + rate-limit + idempotency
 # 集成测试 AccessTokenFlowIntegrationTest / RateLimitIntegrationTest

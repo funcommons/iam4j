@@ -20,6 +20,7 @@
 | v1.1.0 | 2026-07-11 | 架构组 | 补全 71 API 详细契约到 §10（每 API 9 字段：路径/方法/请求/响应/错误码/鉴权/限流/幂等/审计） |
 | v1.5.0 | 2026-08-27 | 架构组 | 新增 §3.7 认证/统计/审计域（AUTH-001/STAT-001/AUDIT-001）；AUTH-001 升级为操作员凭证体系（**Breaking**：请求体 roles 失效，响应新增 operator_name）；MEMB-021 增加 updatedSince 增量游标；平台接入凭证 PLAT-008~011（V8 `iami_platform_credential`，secret 仅签发/轮换返回一次） |
 | v1.5.2 | 2026-08-28 | 架构组 | 新增 API-USER-020 手机号解析用户（邀请场景）；前端 CI（verify + Playwright 全量） |
+| v1.6.0 | 2026-08-29 | 架构组 | 事件外发域 EVT-001/002（事务性发件箱 + HMAC 签名 Webhook + 退避重试）；留存匿名化 RETENTION（默认关）；OpenAPI 文档启用（knife4j） |
 
 ---
 
@@ -263,6 +264,25 @@ User ──1:N── Phone
 | 79 | API-USER-020 | /v1/users/resolve?phone= | GET | 手机号解析用户（最小视图，userId 字符串化防 JS 精度截断；未注册 data=null） | WEB | 控制台/应用层 |
 
 **总计：79 个接口**
+
+### 3.8 事件外发域（2 个，v1.6 新增）
+
+| # | 编号 | URL | Method | 用途 | 鉴权 | 调用方 |
+|---|------|-----|--------|------|------|--------|
+| 80 | API-EVT-001 | /v1/admin/outbox/dispatch | POST | 投递一批到期事件（≤batch-size；重试退避→DEAD） | WEB SUPER_ADMIN | 运维 crontab |
+| 81 | API-EVT-002 | /v1/admin/retention/anonymize-cancelled | POST | 匿名化注销满 N 天用户（P2-3，默认关） | WEB SUPER_ADMIN | 运维 crontab |
+
+**总计：81 个接口**
+
+### 3.8.1 事件契约（Outbox）
+
+- 事件体：`{type, aggregate:{type,id}, data, occurred_at}`（JSONB 存 iami_event_outbox.payload）
+- 事件类型（v1.6）：user.created / user.updated / user.status_changed /
+  account.created / account.status_changed /
+  membership.invited / membership.accepted / membership.role_changed / membership.removed
+- 投递：POST 订阅者 url，头 `X-Iam-Timestamp` / `X-Iam-Signature = HMAC-SHA256(secret, ts + "." + body)` / `X-Iam-Event-Type`
+- 重试：失败退避 30s×2^n，超过 max-retry(5) 置 DEAD（查表人工处理）
+- 配置：`iam4j.outbox.enabled`（默认 false）；订阅者经 iami_webhook_subscriber 表维护（events CSV 或 '*'）
 
 ---
 

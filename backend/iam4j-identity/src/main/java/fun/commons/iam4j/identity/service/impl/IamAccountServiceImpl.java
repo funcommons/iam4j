@@ -74,6 +74,8 @@ public class IamAccountServiceImpl implements IamAccountService {
         enterpriseAttrMapper.insert(ent);
 
         writeChangeLog(accountId, "OTHER", null, snapshot(account), "INITIAL_CREATE");
+        emit("account.created", "account", String.valueOf(accountId),
+                java.util.Map.of("name", account.getName(), "type", account.getType(), "status", "ACTIVE"));
         return toAdminDto(account, ent, 0, "UNVERIFIED");
     }
 
@@ -179,6 +181,7 @@ public class IamAccountServiceImpl implements IamAccountService {
         account.setStatus(req.status());
         accountMapper.updateById(account);
         writeChangeLog(id, "STATUS_CHANGE", before, snapshot(account), req.reason());
+        emit("account.status_changed", "account", String.valueOf(id), java.util.Map.of("status", account.getStatus()));
 
         IamEnterpriseAttrDO ent = "ENTERPRISE".equals(account.getType())
                 ? enterpriseAttrMapper.selectByAccountId(id) : null;
@@ -345,6 +348,14 @@ public class IamAccountServiceImpl implements IamAccountService {
             tagMapper.insert(t);
         }
         return new ArrayList<>(finalTagIds);
+    }
+
+    // P1-1 事件外发埋点（outbox disabled / 单测未装配时为 null → no-op）
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private transient fun.commons.iam4j.identity.service.IamOutboxService outbox;
+
+    private void emit(String eventType, String aggregateType, String aggregateId, java.util.Map<String, Object> data) {
+        if (outbox != null) outbox.record(eventType, aggregateType, aggregateId, data);
     }
 
     // ============================================================

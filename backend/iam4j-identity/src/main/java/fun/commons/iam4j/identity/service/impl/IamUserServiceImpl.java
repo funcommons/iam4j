@@ -87,6 +87,8 @@ public class IamUserServiceImpl implements IamUserService {
         phone.setIsPrimary(true);
         phoneMapper.insert(phone);
 
+        emit("user.created", "user", String.valueOf(userId),
+                java.util.Map.of("nickname", user.getNickname(), "status", "ACTIVE"));
         return toUserDto(user, phone, null, false);
     }
 
@@ -135,6 +137,7 @@ public class IamUserServiceImpl implements IamUserService {
             user.setAttributesJson(fun.commons.iam4j.identity.handler.JsonbTypeHandler.toJson(req.attributes()));
         }
         userMapper.updateById(user);
+        emit("user.updated", "user", String.valueOf(uid), java.util.Map.of("nickname", user.getNickname()));
         return getById(id);
     }
 
@@ -452,6 +455,7 @@ public class IamUserServiceImpl implements IamUserService {
             default -> throw new IamBizException(ErrorCode.FORMAT_INVALID, "action");
         });
         userMapper.updateById(user);
+        emit("user.status_changed", "user", String.valueOf(uid), java.util.Map.of("status", user.getStatus()));
     }
 
     // ============================================================
@@ -643,6 +647,14 @@ public class IamUserServiceImpl implements IamUserService {
         }
         return java.util.Optional.of(new UserResolveDto(
                 String.valueOf(user.getId()), user.getNickname(), user.getStatus()));
+    }
+
+    // P1-1 事件外发埋点（outbox disabled / 单测未装配时为 null → no-op）
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private transient fun.commons.iam4j.identity.service.IamOutboxService outbox;
+
+    private void emit(String eventType, String aggregateType, String aggregateId, java.util.Map<String, Object> data) {
+        if (outbox != null) outbox.record(eventType, aggregateType, aggregateId, data);
     }
 
     // ============================================================
