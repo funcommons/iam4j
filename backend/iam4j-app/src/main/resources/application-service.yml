@@ -97,7 +97,9 @@ springdoc:
     path: /swagger-ui.html
     tags-sorter: alpha
     operations-sorter: alpha
-  packages-to-scan: fun.commons.iam4j.app.web.controller
+  packages-to-scan:
+    - fun.commons.iam4j.app.web.controller
+    - fun.commons.iam4j.identity.controller
 
 knife4j:
   enable: true
