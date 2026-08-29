@@ -18,4 +18,14 @@ export default defineConfig({
     setupFiles: ['src/test/setup-storage.ts', 'src/components/sdk/__tests__/setup.ts'],
     exclude: ['node_modules/**', 'dist/**', 'e2e/**'],
   },
+  coverage: {
+    provider: 'v8',
+    include: ['src/**'],
+    // 逻辑层门禁（R4）：只锁我们owns的逻辑模块，UI 视图层由 Playwright e2e 覆盖不设阈
+    thresholds: {
+      'src/api/**': { lines: 80, branches: 70 },
+      'src/utils/import-parser.ts': { lines: 100, branches: 100 },
+      'src/locales/**': { lines: 100, branches: 100 },
+    },
+  },
 })

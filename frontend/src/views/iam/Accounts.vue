@@ -3,6 +3,13 @@
     <FcSectionHeader :title="t('iam.accounts-title')" :subtitle="t('iam.accounts-subtitle')" />
 
     <FcFilterBar>
+      <div v-if="recentList.length" class="recent-ids" data-testid="accounts-recent-ids">
+        <span class="recent-label">{{ t('iam.recent-queries') }}</span>
+        <FcTag v-for="r in recentList" :key="r.id" color="gray" size="sm"
+          data-testid="accounts-recent-item" @click="applyRecent(r.id)">
+          {{ r.label }}
+        </FcTag>
+      </div>
       <el-form :inline="true" class="filter-form" @submit.prevent>
         <el-form-item class="fc-form-item">
           <el-input
@@ -104,7 +111,7 @@ import type { FormInstance, FormRules } from 'element-plus'
 import {
   FcSectionHeader, FcSection, FcFilterBar, FcButton, FcTag, FcEmpty, FcDialog, FcCopyable, toast,
 } from '@/components/sdk'
-import { useResponsive } from '@/composables'
+import { useResponsive, useRecentList } from '@/composables'
 import { useUserStore } from '@/store/user'
 import { changeAccountStatus, createAccount, getAccount, upgradeToEnterprise } from '@/api/account'
 import type { AccountAdminDto } from '@/api/types'
@@ -131,6 +138,16 @@ const data = ref<AccountAdminDto | null>(null)
 
 const formatDate = (iso?: string | number) => (iso ? new Date(iso).toLocaleString() : '-')
 
+// 最近查询（P3 人性化：一键回填，最多 5 条，localStorage 持久化）
+const { list: recentList, pick: recentPick } = useRecentList<{ id: string; label: string }>({
+  key: 'accounts-query', max: 5, idKey: 'id', labelKey: 'label', prefix: 'iam4j',
+})
+
+function applyRecent(id: string) {
+  queryId.value = id
+  void load()
+}
+
 async function load() {
   const id = queryId.value.trim()
   if (!id) {
@@ -141,6 +158,7 @@ async function load() {
   error.value = null
   try {
     data.value = await getAccount(id)
+    recentPick({ id, label: `${data.value.name} · ${id}` })
   } catch (e: unknown) {
     data.value = null
     error.value = e instanceof Error ? e : new Error(String(e))
@@ -256,5 +274,22 @@ function goDetail() {
   align-items: center;
   gap: 12px;
   padding: 24px 0;
+}
+.recent-ids {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.recent-label {
+  font-size: 12px;
+  color: var(--app-text-tertiary);
+}
+
+.recent-ids :deep(.fc-tag),
+.recent-ids .fc-tag {
+  cursor: pointer;
 }
 </style>

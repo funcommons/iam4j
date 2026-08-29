@@ -316,6 +316,7 @@ export default {
     'dashboard-platforms-desc': '三方平台注册, 启停与审计',
 
     // ---- 用户域 ----
+    'recent-queries': '最近查询：',
     'users-title': '用户管理',
     'users-subtitle': '按 user_id 查询 · 新建用户 · 冻结/解冻 · 三方绑定',
     'users-id-placeholder': '输入 user_id 查询',

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import api from '../helpers/seed'
 
 /**
  * 响应式回归 — project 注入 viewport (desktop 1440 / tablet 768 / mobile 375).
@@ -87,4 +88,32 @@ test.describe('响应式 — 登录页表单可用', () => {
     await keyInput.fill('test-key')
     await expect(keyInput).toHaveValue('test-key')
   })
+})
+
+
+test.describe('响应式 — 控制台页（需登录态）', () => {
+  const consolePages: [string, string][] = [
+    ['/console/app/dashboard', 'dashboard-page'],
+    ['/console/app/users', 'users-page'],
+    ['/console/app/accounts', 'accounts-page'],
+    ['/console/app/audit', 'audit-page'],
+    ['/console/app/platforms', 'platforms-page'],
+  ]
+
+  test.beforeAll(async ({ request }) => {
+    await api.ensureToken(request)
+  })
+
+  for (const [path, testid] of consolePages) {
+    test(`控制台 ${path} 渲染且无横向溢出`, async ({ page }) => {
+      await api.authPage(page)
+      await page.goto(path)
+      await expect(page.getByTestId(testid)).toBeVisible({ timeout: 15_000 })
+      await page.waitForLoadState('networkidle')
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      )
+      expect(overflow).toBeLessThanOrEqual(1)
+    })
+  }
 })

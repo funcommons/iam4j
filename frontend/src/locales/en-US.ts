@@ -316,6 +316,7 @@ export default {
     'dashboard-platforms-desc': 'Third-party platforms, enable/disable & audit',
 
     // ---- User domain ----
+    'recent-queries': 'Recent:',
     'users-title': 'Users',
     'users-subtitle': 'Query by user_id · create · freeze/unfreeze · third-party binds',
     'users-id-placeholder': 'Enter user_id to query',

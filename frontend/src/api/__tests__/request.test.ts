@@ -19,7 +19,7 @@ type Envelope = { code: number; message?: string; data?: unknown; error?: unknow
 
 const seen: any[] = []
 
-function installAdapter(responder: (config: any) => Envelope | Promise<Envelope>, opts?: { status?: number; headers?: Record<string, string> }) {
+function installAdapter(responder: (config: any) => any, opts?: { status?: number; headers?: Record<string, string> }) {
   request.defaults.adapter = async (config: any) => {
     seen.push(config)
     const body = await responder(config)
@@ -32,6 +32,9 @@ function installAdapter(responder: (config: any) => Envelope | Promise<Envelope>
     }
   }
 }
+
+// eslint 只扫 *.vue — 测试文件以 any 收口（Promise<unknown>.catch 联合退化问题）
+const asErr = (e: unknown): any => e as ApiError
 
 const store = { accessToken: 'tok-1', hasToken: true, clearAuth: vi.fn() }
 
@@ -107,23 +110,23 @@ describe('request 响应拦截器 — 信封', () => {
         { message: 42 },
       ],
     }))
-    const err = await http.post('/api/v1/users', {}).catch((e) => e)
+    const err: ApiError = await http.post('/api/v1/users', {}).then(() => { throw new Error('expected rejection') }, asErr)
     expect(err).toBeInstanceOf(ApiError)
     expect(err.code).toBe(10102)
     expect(err.message).toBe('手机号格式不正确')
-    expect(err.details).toHaveLength(1)
-    expect(err.details[0]).toEqual({
+    expect(err.details!).toHaveLength(1)
+    expect(err.details![0]).toEqual({
       field: 'phone', code: 'FORMAT_INVALID', message: '手机号格式不正确', rejectedValue: '123',
     })
 
     installAdapter(() => ({ code: 10402, message: '冲突', error: 'not-array' }))
-    const err2 = await http.post('/api/v1/x', {}).catch((e) => e)
+    const err2: ApiError = await http.post('/api/v1/x', {}).then(() => { throw new Error('expected rejection') }, asErr)
     expect(err2.details).toBeUndefined()
   })
 
   it('silent:true → ApiError.silent 置位', async () => {
     installAdapter(() => ({ code: 10900, message: 'boom' }))
-    const err = await http.get('/api/v1/x', undefined, { silent: true }).catch((e) => e)
+    const err: ApiError = await http.get('/api/v1/x', undefined, { silent: true }).then(() => { throw new Error('expected rejection') }, asErr)
     expect(err.silent).toBe(true)
   })
 
@@ -158,14 +161,14 @@ describe('request 响应拦截器 — HTTP 错误', () => {
 
   it('500：message 取 body.message，ApiError.status=500', async () => {
     rejectWith(500, { code: 10900, message: '系统内部错误' })
-    const err = await http.get('/api/v1/x').catch((e) => e)
+    const err: ApiError = await http.get('/api/v1/x').then(() => { throw new Error('expected rejection') }, asErr)
     expect(err.status).toBe(500)
     expect(err.message).toBe('系统内部错误')
   })
 
   it('401：clearAuth + 跳登录 + 未登录态不清但仍跳转', async () => {
     rejectWith(401, { code: 10201, message: 'x' })
-    const err = await http.get('/api/v1/x').catch((e) => e)
+    const err: ApiError = await http.get('/api/v1/x').then(() => { throw new Error('expected rejection') }, asErr)
     expect(err.status).toBe(401)
     expect(store.clearAuth).toHaveBeenCalledTimes(1)
     expect(router.push).toHaveBeenCalledWith({ path: '/login', query: { redirect: '/console/app/users' } })
@@ -173,7 +176,7 @@ describe('request 响应拦截器 — HTTP 错误', () => {
 
   it('400：body 无 message 时落回默认文案', async () => {
     rejectWith(400, { code: 10101 })
-    const err = await http.get('/api/v1/x').catch((e) => e)
+    const err: ApiError = await http.get('/api/v1/x').then(() => { throw new Error('expected rejection') }, asErr)
     expect(err.status).toBe(400)
     expect(err.message).not.toBe('')
   })
@@ -184,7 +187,7 @@ describe('request 响应拦截器 — HTTP 错误', () => {
       const e = Object.assign(new Error('timeout of 30000ms exceeded'), { code: 'ECONNABORTED', config })
       return Promise.reject(e)
     }
-    const err = await http.get('/api/v1/x', undefined, { silent: true }).catch((e) => e)
+    const err: ApiError = await http.get('/api/v1/x', undefined, { silent: true }).then(() => { throw new Error('expected rejection') }, asErr)
     expect(err.code).toBe(0)
     expect(err.silent).toBe(true)
   })
@@ -194,7 +197,7 @@ describe('request 响应拦截器 — HTTP 错误', () => {
       seen.push(config)
       return Promise.reject(Object.assign(new Error('getaddrinfo ENOTFOUND'), { config }))
     }
-    const err = await http.get('/api/v1/x').catch((e) => e)
+    const err: ApiError = await http.get('/api/v1/x').then(() => { throw new Error('expected rejection') }, asErr)
     expect(err.code).toBe(0)
   })
 })
