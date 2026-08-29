@@ -25,6 +25,7 @@ import fun.commons.iam4j.identity.kms.KmsClient;
 import fun.commons.iam4j.identity.kms.LocalKmsClient;
 import fun.commons.iam4j.identity.properties.IamAuthProperties;
 import fun.commons.iam4j.identity.properties.IamIdentityProperties;
+import fun.commons.iam4j.identity.properties.IamRetentionProperties;
 import fun.commons.iam4j.identity.service.IamAccountService;
 import fun.commons.iam4j.identity.service.IamMembershipService;
 import fun.commons.iam4j.identity.service.IamOperatorService;
@@ -47,7 +48,7 @@ import org.springframework.web.client.RestTemplate;
 @Slf4j
 @org.springframework.context.annotation.Configuration
 @org.springframework.boot.context.properties.EnableConfigurationProperties(
-        {IamIdentityProperties.class, IamAuthProperties.class})
+        {IamIdentityProperties.class, IamAuthProperties.class, IamRetentionProperties.class})
 @MapperScan("fun.commons.iam4j.identity.mapper")
 @ComponentScan(basePackages = "fun.commons.iam4j.identity")
 public class IamIdentityAutoConfiguration {

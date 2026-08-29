@@ -43,6 +43,13 @@ iam4j:
     # 本地/集成测试可设 IAM4J_ALLOW_DEFAULT_SECRETS=true 放开。
     allow-default-secrets: ${IAM4J_ALLOW_DEFAULT_SECRETS:false}
 
+  retention:
+    # P2-3 数据留存：注销用户匿名化（默认关闭 — 合规参数需业务确认后启用）
+    # 启用后由运维 crontab 调 POST /v1/admin/retention/anonymize-cancelled（SUPER_ADMIN）
+    enabled: ${IAM4J_RETENTION_ENABLED:false}
+    anonymize-after-days: ${IAM4J_RETENTION_DAYS:90}
+    batch-size: 500
+
 # ====================================================================
 # framework4j — service 模式启用 access-token + rate-limit + idempotency
 # 集成测试 AccessTokenFlowIntegrationTest / RateLimitIntegrationTest
