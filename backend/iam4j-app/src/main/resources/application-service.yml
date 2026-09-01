@@ -57,6 +57,9 @@ iam4j:
     batch-size: 50
     max-retry: 5
     backoff-base-ms: 30000
+    # 内置调度（可选，默认关 → 用外部 crontab 调 dispatch 端点）
+    internal-scheduler: ${IAM4J_OUTBOX_INTERNAL_SCHEDULER:false}
+    dispatch-interval-ms: ${IAM4J_OUTBOX_DISPATCH_INTERVAL_MS:60000}
 
 # ====================================================================
 # framework4j — service 模式启用 access-token + rate-limit + idempotency

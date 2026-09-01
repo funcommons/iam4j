@@ -36,6 +36,7 @@ import fun.commons.iam4j.identity.service.IamUserService;
 import fun.commons.iam4j.identity.transport.HttpTransport;
 import fun.commons.iam4j.identity.transport.impl.RestTemplateHttpTransport;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -129,6 +130,19 @@ public class IamIdentityAutoConfiguration {
             operatorService.seedFromConfig();
             log.info("[iam4j-identity] console operator credentials ready");
         };
+    }
+
+    /**
+     * Outbox 内置调度（可选）— iam4j.outbox.internal-scheduler=true 才注册；
+     * 默认走外部 crontab 调 dispatch 端点。@EnableScheduling 仅在此 opt-in 生效。
+     */
+    @Bean
+    @ConditionalOnProperty(name = "iam4j.outbox.internal-scheduler", havingValue = "true")
+    public fun.commons.iam4j.identity.schedule.IamOutboxInternalScheduler iamOutboxInternalScheduler(
+            ObjectProvider<fun.commons.iam4j.identity.service.IamOutboxService> outboxService,
+            IamOutboxProperties outboxProperties) {
+        return new fun.commons.iam4j.identity.schedule.IamOutboxInternalScheduler(
+                outboxService.getIfAvailable(), outboxProperties);
     }
 
     @Bean

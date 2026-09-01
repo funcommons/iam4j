@@ -24,6 +24,8 @@ public class IamWebhookSubscriberDO {
     private String url;
     private String secret;
     private String events;
+    /** X-Access-Key 标识（签名校验方定位密钥） */
+    private String accessKey;
     private Boolean isActive;
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;

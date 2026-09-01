@@ -66,6 +66,7 @@ class IamOutboxServiceImplTest {
         IamWebhookSubscriberDO s = new IamWebhookSubscriberDO();
         s.setId(1L); s.setName("sub-a"); s.setUrl("https://hook.example/cb");
         s.setSecret("sec"); s.setEvents(events); s.setIsActive(true);
+        s.setAccessKey("ak_sub_a");
         return s;
     }
 
@@ -114,6 +115,7 @@ class IamOutboxServiceImplTest {
     void no_subscriber_marks_delivered() {
         when(outboxMapper.selectDue(any(OffsetDateTime.class), eq(50)))
                 .thenReturn(List.of(due(1L, "user.created", 0)));
+        when(outboxMapper.claimForDispatch(eq(1L), eq(0), any(OffsetDateTime.class), eq(600_000L))).thenReturn(1);
         when(subscriberMapper.selectActive()).thenReturn(List.of(subscriber("account.created")));
 
         assertThat(service.dispatchBatch()).isEqualTo(1);
@@ -130,6 +132,7 @@ class IamOutboxServiceImplTest {
     void dispatch_success_signed() {
         when(outboxMapper.selectDue(any(OffsetDateTime.class), eq(50)))
                 .thenReturn(List.of(due(2L, "user.created", 0)));
+        when(outboxMapper.claimForDispatch(eq(2L), eq(0), any(OffsetDateTime.class), eq(600_000L))).thenReturn(1);
         when(subscriberMapper.selectActive()).thenReturn(List.of(subscriber("user.created,membership.invited")));
         when(restTemplate.postForEntity(anyString(), any(HttpEntity.class), eq(String.class)))
                 .thenReturn(new ResponseEntity<>("ok", HttpStatus.OK));
@@ -140,9 +143,14 @@ class IamOutboxServiceImplTest {
         ArgumentCaptor<HttpEntity<String>> httpCap = ArgumentCaptor.forClass(HttpEntity.class);
         verify(restTemplate).postForEntity(eq("https://hook.example/cb"), httpCap.capture(), eq(String.class));
         var headers = httpCap.getValue().getHeaders();
-        assertThat(headers.get("X-Iam-Signature")).isNotEmpty();
-        assertThat(headers.get("X-Iam-Timestamp")).isNotEmpty();
+        // mc-java-security §6：X-Signature=BASE64(HMAC_SHA256(secret, METHOD\nPATH\nTS\nNONCE\nBODY_MD5))
+        assertThat(headers.get("X-Signature")).isNotEmpty();
+        assertThat(headers.get("X-Access-Key")).containsExactly("ak_sub_a");
+        assertThat(headers.get("X-Timestamp")).isNotEmpty();
+        assertThat(headers.get("X-Nonce")).isNotEmpty();
         assertThat(headers.get("X-Iam-Event-Type")).containsExactly("user.created");
+        // 请求体未被改动，MD5 可由订阅方复算
+        assertThat(httpCap.getValue().getBody()).contains("user.created");
 
         ArgumentCaptor<IamEventOutboxDO> cap = ArgumentCaptor.forClass(IamEventOutboxDO.class);
         verify(outboxMapper).transition(eq(2L), cap.capture());
@@ -151,11 +159,26 @@ class IamOutboxServiceImplTest {
     }
 
     @Test
+    @DisplayName("CAS 认领失败（其他实例已认领）→ 跳过且不发 HTTP")
+    void cas_claim_lost_skips() {
+        when(outboxMapper.selectDue(any(OffsetDateTime.class), eq(50)))
+                .thenReturn(List.of(due(9L, "user.created", 0)));
+        when(outboxMapper.claimForDispatch(eq(9L), eq(0), any(OffsetDateTime.class), eq(600_000L))).thenReturn(0);
+        when(subscriberMapper.selectActive()).thenReturn(List.of(subscriber("*")));
+
+        assertThat(service.dispatchBatch()).isZero();
+        verify(restTemplate, never()).postForEntity(anyString(), any(), eq(String.class));
+        verify(outboxMapper, never()).transition(any(), any());
+    }
+
+    @Test
     @DisplayName("投递失败 → retry_count+1 + 指数退避；超限 → DEAD")
     void dispatch_failure_backoff_then_dead() {
         when(subscriberMapper.selectActive()).thenReturn(List.of(subscriber("*")));
         when(restTemplate.postForEntity(anyString(), any(HttpEntity.class), eq(String.class)))
                 .thenThrow(new RestClientException("conn refused"));
+        when(outboxMapper.claimForDispatch(any(), org.mockito.ArgumentMatchers.anyInt(),
+                any(OffsetDateTime.class), org.mockito.ArgumentMatchers.eq(600_000L))).thenReturn(1);
 
         // 首败：retry 0→1，退避 30s
         when(outboxMapper.selectDue(any(OffsetDateTime.class), eq(50)))

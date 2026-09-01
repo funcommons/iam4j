@@ -121,7 +121,17 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
-    </dependencies>
+            <!-- framework4j-signature：出站事件签名（SignatureUtil §6）+ 入站验签 -->
+        <dependency>
+            <groupId>com.github.funcommons.framework4j</groupId>
+            <artifactId>framework4j-signature</artifactId>
+        </dependency>
+        <!-- framework4j-transport：HttpTransport 抽象（AuthenticatedHttpTransport 模式借鉴） -->
+        <dependency>
+            <groupId>com.github.funcommons.framework4j</groupId>
+            <artifactId>framework4j-transport</artifactId>
+        </dependency>
+</dependencies>
 
     <build>
         <!-- 不开启 repackage — 保留 iam4j-identity 作为库可被下游（iam4j-app）依赖。

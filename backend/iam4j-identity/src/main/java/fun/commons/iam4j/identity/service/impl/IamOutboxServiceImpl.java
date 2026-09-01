@@ -10,6 +10,7 @@ import fun.commons.iam4j.identity.mapper.IamEventOutboxMapper;
 import fun.commons.iam4j.identity.mapper.IamWebhookSubscriberMapper;
 import fun.commons.iam4j.identity.properties.IamOutboxProperties;
 import fun.commons.iam4j.identity.service.IamOutboxService;
+import fun.commons.framework4j.signature.util.SignatureUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpEntity;
@@ -87,13 +88,18 @@ public class IamOutboxServiceImpl implements IamOutboxService {
         List<IamWebhookSubscriberDO> subscribers = subscriberMapper.selectActive();
         int processed = 0;
         for (IamEventOutboxDO event : due) {
-            deliver(event, subscribers);
-            processed++;
+            if (deliver(event, subscribers)) processed++;
         }
         return processed;
     }
 
-    private void deliver(IamEventOutboxDO event, List<IamWebhookSubscriberDO> subscribers) {
+    /** @return true=本实例认领并处理；false=CAS 认领失败（其他实例持有），不计数 */
+    private boolean deliver(IamEventOutboxDO event, List<IamWebhookSubscriberDO> subscribers) {
+        // CAS 认领：多实例并发 dispatch 只有一个赢者（借鉴 benefit4j OutboxPublisher）
+        if (outboxMapper.claimForDispatch(event.getId(), event.getRetryCount(),
+                OffsetDateTime.now(), 600_000L) == 0) {
+            return false; // 已被其他实例认领
+        }
         List<IamWebhookSubscriberDO> matched = subscribers.stream()
                 .filter(s -> "*".equals(s.getEvents()) || List.of(s.getEvents().split(",")).contains(event.getEventType()))
                 .toList();
@@ -105,7 +111,7 @@ public class IamOutboxServiceImpl implements IamOutboxService {
             patch.setDeliveredAt(OffsetDateTime.now());
             patch.setLastError("no subscriber");
             outboxMapper.transition(event.getId(), patch);
-            return;
+            return true;
         }
 
         String firstError = null;
@@ -136,33 +142,36 @@ public class IamOutboxServiceImpl implements IamOutboxService {
             patch.setLastError(firstError);
         }
         outboxMapper.transition(event.getId(), patch);
+        return true;
     }
 
+    /**
+     * 按 mc-java-security §6 规范签名投递：
+     * 签名串 = POST\nPATH\nTIMESTAMP\nNONCE\nBODY_MD5（SignatureUtil.buildStringToSign），
+     * 签名 = BASE64(HMAC_SHA256(secret, 签名串))（SignatureUtil.sign，BASE64 输出）。
+     */
     private void post(IamWebhookSubscriberDO sub, IamEventOutboxDO event) {
         String timestamp = String.valueOf(System.currentTimeMillis());
-        String signature = hmacSha256Hex(sub.getSecret(), timestamp + "." + event.getPayloadJson());
+        String nonce = java.util.UUID.randomUUID().toString();
+        String path = java.net.URI.create(sub.getUrl()).getPath();
+        String bodyMd5 = org.springframework.util.DigestUtils.md5DigestAsHex(
+                event.getPayloadJson().getBytes(StandardCharsets.UTF_8));
+
+        String stringToSign = SignatureUtil.buildStringToSign("POST", path, timestamp, nonce, bodyMd5);
+        String signature = SignatureUtil.sign(sub.getSecret(), stringToSign);
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.set("X-Iam-Timestamp", timestamp);
-        headers.set("X-Iam-Signature", signature);
+        headers.set("X-Access-Key", sub.getAccessKey());
+        headers.set("X-Timestamp", timestamp);
+        headers.set("X-Nonce", nonce);
+        headers.set("X-Signature", signature);
         headers.set("X-Iam-Event-Type", event.getEventType());
 
         ResponseEntity<String> resp = restTemplate.postForEntity(
                 sub.getUrl(), new HttpEntity<>(event.getPayloadJson(), headers), String.class);
         if (!resp.getStatusCode().is2xxSuccessful()) {
             throw new RestClientException("subscriber responded " + resp.getStatusCode().value());
-        }
-    }
-
-    /** 出站 HMAC-SHA256（fwk4j-signature 仅提供入站验签，出站按模块内 sha256Hex 先例内联） */
-    static String hmacSha256Hex(String secret, String input) {
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            return HexFormat.of().formatHex(mac.doFinal(input.getBytes(StandardCharsets.UTF_8)));
-        } catch (Exception e) {
-            throw new IllegalStateException("HmacSHA256 unavailable", e);
         }
     }
 
