@@ -10,6 +10,13 @@ import java.util.List;
 @Mapper
 public interface IamPlatformCredentialMapper extends BaseMapper<IamPlatformCredentialDO> {
 
+    default IamPlatformCredentialDO selectActiveByAccessKey(String accessKey) {
+        return selectOne(new LambdaQueryWrapper<IamPlatformCredentialDO>()
+                .eq(IamPlatformCredentialDO::getAccessKey, accessKey)
+                .eq(IamPlatformCredentialDO::getStatus, IamPlatformCredentialDO.STATUS_ACTIVE)
+                .last("LIMIT 1"));
+    }
+
     default IamPlatformCredentialDO selectActiveByPlatform(Long platformId) {
         return selectOne(new LambdaQueryWrapper<IamPlatformCredentialDO>()
                 .eq(IamPlatformCredentialDO::getPlatformId, platformId)

@@ -39,6 +39,8 @@ class IamPlatformCredentialServiceImplTest {
 
     @Mock
     IamPlatformCredentialMapper mapper;
+    @Mock
+    fun.commons.iam4j.identity.kms.KmsClient kmsClient;
 
     @InjectMocks
     IamPlatformCredentialServiceImpl service;
@@ -58,6 +60,7 @@ class IamPlatformCredentialServiceImplTest {
     @Test
     @DisplayName("签发：secret 明文返回一次，库存 SHA-256，access_key 前缀 pk_")
     void issue_returns_secret_once() {
+        when(kmsClient.getAesKey()).thenAnswer(inv -> new fun.commons.iam4j.identity.kms.LocalKmsClient().getAesKey());
         when(mapper.selectActiveByPlatform(9L)).thenReturn(null);
 
         var dto = service.issue(9L, new PlatformCredentialDto.IssueRequest("read , account:write ,", "a.com"), 7L);
@@ -89,6 +92,7 @@ class IamPlatformCredentialServiceImplTest {
     @Test
     @DisplayName("轮换：旧 REVOKED + 新 ACTIVE 沿袭 scopes/callback，rotated_from_id 指向旧行")
     void rotate_revokes_old_and_links() {
+        when(kmsClient.getAesKey()).thenAnswer(inv -> new fun.commons.iam4j.identity.kms.LocalKmsClient().getAesKey());
         IamPlatformCredentialDO old = active(5L, 9L);
         when(mapper.selectById(5L)).thenReturn(old);
 

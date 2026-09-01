@@ -28,6 +28,8 @@ public class IamPlatformCredentialDO {
     private Long platformId;
     private String accessKey;
     private String secretHash;
+    /** AES-GCM(kms) 可逆密文 — HMAC 验签需还原密钥 */
+    private byte[] secretEncrypted;
     private String scopes;
     private String callbackDomains;
     private String status;

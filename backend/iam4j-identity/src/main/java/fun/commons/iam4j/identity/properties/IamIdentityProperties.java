@@ -22,4 +22,8 @@ public class IamIdentityProperties {
 
     private int connectTimeoutMs = 3000;
     private int readTimeoutMs = 5000;
+
+    /** R2 出站签名：mode=remote 时对全部远端调用注入 S2S 签名四头（对端 SecretProvider 验签） */
+    private String remoteAccessKey;
+    private String remoteSecret;
 }

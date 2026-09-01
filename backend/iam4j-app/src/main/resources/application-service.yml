@@ -83,6 +83,7 @@ framework4j:
     exclude-path-patterns:
       - /v1/health
       - /v1/auth/login
+      - /v1/platform/**
   rate-limit:
     enabled: true
     whitelist-paths:
@@ -95,6 +96,11 @@ framework4j:
   idempotency:
     path-patterns:
       - /v1/**
+  # P1-3 运行时闭环：/v1/platform/** 由签名体系鉴权（密钥=平台凭证表 AES 密文）
+  signature:
+    enabled: ${IAM4J_SIGNATURE_ENABLED:true}
+    path-patterns:
+      - /v1/platform/**
 
 # ====================================================================
 # Actuator — P1 观测性：暴露 prometheus 抓取端点

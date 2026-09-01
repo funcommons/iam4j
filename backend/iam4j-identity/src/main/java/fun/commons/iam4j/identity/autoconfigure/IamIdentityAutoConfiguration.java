@@ -66,10 +66,20 @@ public class IamIdentityAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(name = "identityRestTemplate")
     public RestTemplate identityRestTemplate() {
-        return RestTemplateHttpTransport.buildRestTemplate(
+        RestTemplate rt = RestTemplateHttpTransport.buildRestTemplate(
                 properties.getConnectTimeoutMs(),
                 properties.getReadTimeoutMs()
         );
+        // R2 出站签名：mode=remote 且配置了接入密钥时，全部远端调用自动注入 S2S 签名四头
+        if ("remote".equals(properties.getMode())
+                && properties.getRemoteAccessKey() != null && !properties.getRemoteAccessKey().isBlank()
+                && properties.getRemoteSecret() != null && !properties.getRemoteSecret().isBlank()) {
+            rt.getInterceptors().add(new fun.commons.iam4j.identity.transport.impl.S2sSignatureInterceptor(
+                    properties.getRemoteAccessKey(), properties.getRemoteSecret()));
+            log.info("[iam4j-identity] S2S signature interceptor active (remote-access-key={})",
+                    properties.getRemoteAccessKey());
+        }
+        return rt;
     }
 
     @Bean(name = "identityHttpTransport")

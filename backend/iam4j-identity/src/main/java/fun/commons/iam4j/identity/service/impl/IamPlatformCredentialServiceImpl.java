@@ -5,6 +5,8 @@ import fun.commons.iam4j.identity.dto.PlatformCredentialDto;
 import fun.commons.iam4j.identity.entity.IamPlatformCredentialDO;
 import fun.commons.iam4j.identity.exception.IamBizException;
 import fun.commons.iam4j.identity.mapper.IamPlatformCredentialMapper;
+import fun.commons.framework4j.sensitive.util.AesGcmCryptoUtil;
+import fun.commons.iam4j.identity.kms.KmsClient;
 import fun.commons.iam4j.identity.service.IamPlatformCredentialService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -24,9 +26,11 @@ public class IamPlatformCredentialServiceImpl implements IamPlatformCredentialSe
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final IamPlatformCredentialMapper credentialMapper;
+    private final KmsClient kmsClient;
 
-    public IamPlatformCredentialServiceImpl(IamPlatformCredentialMapper credentialMapper) {
+    public IamPlatformCredentialServiceImpl(IamPlatformCredentialMapper credentialMapper, KmsClient kmsClient) {
         this.credentialMapper = credentialMapper;
+        this.kmsClient = kmsClient;
     }
 
     @Override
@@ -40,6 +44,8 @@ public class IamPlatformCredentialServiceImpl implements IamPlatformCredentialSe
         row.setAccessKey("pk_" + randomHex(12));
         String secret = "sk_" + randomHex(24);
         row.setSecretHash(sha256Hex(secret));
+        row.setSecretEncrypted(AesGcmCryptoUtil.encrypt(kmsClient.getAesKey(), secret)
+                .getBytes(StandardCharsets.UTF_8));
         row.setScopes(normalizeScopes(req.scopes()));
         row.setCallbackDomains(req.callbackDomains() == null ? "" : req.callbackDomains().trim());
         row.setStatus(IamPlatformCredentialDO.STATUS_ACTIVE);
@@ -58,6 +64,8 @@ public class IamPlatformCredentialServiceImpl implements IamPlatformCredentialSe
         created.setPlatformId(old.getPlatformId());
         created.setAccessKey("pk_" + randomHex(12));
         created.setSecretHash(sha256Hex(secret));
+        created.setSecretEncrypted(AesGcmCryptoUtil.encrypt(kmsClient.getAesKey(), secret)
+                .getBytes(StandardCharsets.UTF_8));
         created.setScopes(old.getScopes());
         created.setCallbackDomains(old.getCallbackDomains());
         created.setStatus(IamPlatformCredentialDO.STATUS_ACTIVE);
