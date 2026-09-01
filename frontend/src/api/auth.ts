@@ -16,3 +16,8 @@ export interface LoginPayload {
 export function login(payload: LoginPayload): Promise<LoginResultVO> {
   return http.post<LoginResultVO>(`${BASE}/login`, payload)
 }
+
+/** R3 刷新令牌轮换（POST /v1/auth/refresh，公开端点） */
+export function refresh(refresh_token: string): Promise<LoginResultVO> {
+  return http.post<LoginResultVO>(`${BASE}/refresh`, { refresh_token })
+}

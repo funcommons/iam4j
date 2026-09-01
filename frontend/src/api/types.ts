@@ -25,6 +25,8 @@ export interface LoginResultVO {
   roles: string[]
   /** 操作员显示名（来自 iami_operator 凭证记录） */
   operator_name?: string
+  /** R3：刷新令牌（与 access 同发；轮换语义） */
+  refresh_token?: string | null
 }
 
 // ============ 用户域 ============

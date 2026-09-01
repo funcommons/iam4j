@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { logger } from '@/utils'
-import { login as loginApi, type LoginPayload } from '@/api/auth'
+import { login as loginApi, refresh as refreshApi, type LoginPayload } from '@/api/auth'
 
 /**
  * iam4j 控制台操作员会话。
@@ -15,6 +15,7 @@ import { login as loginApi, type LoginPayload } from '@/api/auth'
 const ACCESS_TOKEN_KEY = 'iam4j:access_token'
 const ROLES_KEY = 'iam4j:roles'
 const OPERATOR_NAME_KEY = 'iam4j:operator_name'
+const REFRESH_TOKEN_KEY = 'iam4j:refresh_token'
 
 function readJsonArray(key: string): string[] {
   try {
@@ -64,14 +65,29 @@ export const useUserStore = defineStore('user', () => {
     return required.some((r) => roles.value.includes(r))
   }
 
-  function persistSession(token: string, sessionRoles: string[], operatorName?: string) {
+  function persistSession(token: string, sessionRoles: string[], operatorName?: string, refreshToken?: string | null) {
     accessToken.value = token
     roles.value = sessionRoles
     try {
       localStorage.setItem(ACCESS_TOKEN_KEY, token)
       localStorage.setItem(ROLES_KEY, JSON.stringify(sessionRoles))
       if (operatorName) localStorage.setItem(OPERATOR_NAME_KEY, operatorName)
+      if (refreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken)
     } catch { /* localStorage 不可用, 内存态兜底 */ }
+  }
+
+  /**
+   * R3 刷新令牌轮换（request.ts 401 单飞入口）：调 /v1/auth/refresh 换新对并落盘。
+   * 返回新 access token；失败抛错由调用方清态重登。
+   */
+  async function refreshAccessToken(): Promise<string> {
+    const current = localStorage.getItem(REFRESH_TOKEN_KEY)
+    if (!current) throw new Error('no refresh token')
+    const result = await refreshApi(current)
+    if (!result?.access_token) throw new Error('refresh returned empty token')
+    persistSession(result.access_token, Array.isArray(result.roles) ? result.roles : roles.value,
+      result.operator_name, result.refresh_token ?? undefined)
+    return result.access_token
   }
 
   function clearAuth() {
@@ -82,6 +98,7 @@ export const useUserStore = defineStore('user', () => {
       localStorage.removeItem(ACCESS_TOKEN_KEY)
       localStorage.removeItem(ROLES_KEY)
       localStorage.removeItem(OPERATOR_NAME_KEY)
+      localStorage.removeItem(REFRESH_TOKEN_KEY)
     } catch { /* noop */ }
   }
 
@@ -127,7 +144,7 @@ export const useUserStore = defineStore('user', () => {
     // 后端 SNAKE_CASE: access_token / roles / operator_name — 角色由服务端固定
     const sessionRoles = Array.isArray(result?.roles) ? result.roles : []
     const operatorName = result?.operator_name ?? ''
-    persistSession(result?.access_token ?? '', sessionRoles, operatorName)
+    persistSession(result?.access_token ?? '', sessionRoles, operatorName, result?.refresh_token ?? undefined)
     userInfo.value = {
       id: '0',
       name: operatorName || '控制台操作员',
@@ -146,6 +163,7 @@ export const useUserStore = defineStore('user', () => {
   return {
     // State
     userInfo,
+    refreshAccessToken,
     loading,
     accessToken,
     roles,

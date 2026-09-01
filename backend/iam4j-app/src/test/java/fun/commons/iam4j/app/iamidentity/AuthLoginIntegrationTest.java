@@ -132,4 +132,22 @@ class AuthLoginIntegrationTest {
         assertThat(resp.getStatusCode().value()).isEqualTo(200);
         assertThat(resp.getBody()).contains("10204");
     }
+
+    @Test
+    @DisplayName("3b) refresh 轮换：refresh_token 换新 access+refresh 对")
+    void refresh_rotates_token_pair() throws Exception {
+        ResponseEntity<String> resp = login("test-operator-key-123", null);
+        assertThat(M.readTree(resp.getBody()).at("/data/refresh_token").asText()).isNotBlank();
+
+        String refreshToken = M.readTree(resp.getBody()).at("/data/refresh_token").asText();
+        HttpHeaders h = new HttpHeaders();
+        h.setContentType(MediaType.APPLICATION_JSON);
+        ResponseEntity<String> r2 = http.exchange(base + "/v1/auth/refresh", HttpMethod.POST,
+                new HttpEntity<>(Map.of("refresh_token", refreshToken), h), String.class);
+        assertThat(r2.getStatusCode().value()).isEqualTo(200);
+        assertThat(M.readTree(r2.getBody()).at("/data/access_token").asText()).isNotBlank();
+        // 轮换：新 refresh 与旧不同
+        assertThat(M.readTree(r2.getBody()).at("/data/refresh_token").asText()).isNotEqualTo(refreshToken);
+    }
+
 }

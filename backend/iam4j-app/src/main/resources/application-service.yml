@@ -72,23 +72,28 @@ framework4j:
     secret-key: ${IAM4J_JWT_SECRET:change-me-min-32-chars-bbbbbbbbbbbbbbbbbbbbbbbb}
     hash-salt: ${IAM4J_HASH_SALT:change-me-cccccccccccccccccccccccc}
     policies:
+      # R3：WEB 即 access 类型（RequiresToken("WEB") 按 token type 校验）；
+      # refresh-expire-time/max-rotations 供 RefreshTokenService 轮换族使用；
+      # key 含 jti → 多端/多操作员会话并存（单会话互相顶号曾是 403 根因）
       WEB:
-        key: [uid]
-        # P2-4 会话收口：控制台 token TTL 收窄至 30 分钟（原 7200）。
-        # 前端已有 401 → 清态重登拦截；无 refresh 端点（S2S 中台边界外）。
+        key: [uid, jti]
         expire-time: ${IAM4J_WEB_TOKEN_TTL:1800}
         auto-renew: false
+        refresh-expire-time: 604800
+        max-rotations: 20
     path-patterns:
       - /v1/**
     exclude-path-patterns:
       - /v1/health
       - /v1/auth/login
+      - /v1/auth/refresh
       - /v1/platform/**
   rate-limit:
     enabled: true
     whitelist-paths:
       - /v1/health
       - /v1/auth/login
+      - /v1/auth/refresh
       - /actuator/**
     whitelist-ips: []
   # P1 防重：客户端带 Idempotency-Key 头时强制幂等（缺失该头的请求放行，

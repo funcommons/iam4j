@@ -21,15 +21,36 @@ const WRITE_METHODS = new Set(['post', 'put', 'patch', 'delete'])
 // iam4j 后端唯一的公开端点是操作员登录
 const AUTH_PUBLIC_PATHS = new Set([
   '/api/v1/auth/login',
+  '/api/v1/auth/refresh',
 ])
 
 /**
  * 懒加载 userStore (避免循环依赖: store 引用 api, api 引用 store)
  * iam4j 无 refresh token 端点（操作员 access token 到期重登），故此处只暴露读 token / 清态
  */
-let userStoreGetter: (() => { accessToken: string; hasToken: boolean; clearAuth: () => void }) | null = null
+let userStoreGetter: (() => {
+  accessToken: string
+  refreshToken?: string
+  refreshAccessToken?: () => Promise<string>
+  hasToken: boolean
+  clearAuth: () => void
+}) | null = null
 export function setUserStoreGetter(getter: typeof userStoreGetter) {
   userStoreGetter = getter
+}
+
+// 401 刷新单飞锁（借鉴 benefit4j）：并发 401 只触发一次刷新，其余等待复用
+let refreshPromise: Promise<string> | null = null
+
+function refreshSingleFlight(): Promise<string> {
+  if (!userStoreGetter) return Promise.reject(new Error('userStoreGetter not set'))
+  const store = userStoreGetter()
+  if (!store.refreshToken || !store.refreshAccessToken) return Promise.reject(new Error('no refresh token'))
+  if (refreshPromise) return refreshPromise
+  refreshPromise = store.refreshAccessToken().finally(() => {
+    refreshPromise = null
+  })
+  return refreshPromise
 }
 
 // 创建 Axios 实例
@@ -169,9 +190,24 @@ request.interceptors.response.use(
     // HTTP 错误处理
     const silent = isSilent(error.config)
 
-    // 401: iam4j 操作员 token 无 refresh 端点 → 清登录态 + 跳登录重登
+    // R3 401 自动刷新（策略：单飞 + 重放原请求一次；auth 端点自身 401 不刷新）
     if (error.response?.status === HTTP_STATUS.UNAUTHORIZED && userStoreGetter) {
       const store = userStoreGetter()
+      const originalConfig = error.config
+      const originalUrl = originalConfig?.url || ''
+      const isAuthEndpoint = originalUrl.includes('/api/v1/auth/')
+      if (store.refreshToken && store.refreshAccessToken && !isAuthEndpoint && !originalConfig.__retried) {
+        originalConfig.__retried = true
+        return refreshSingleFlight().then((newToken) => {
+          originalConfig.headers.set('Authorization', `Bearer ${newToken}`)
+          return request(originalConfig)
+        }).catch(() => {
+          store.clearAuth()
+          redirectToLogin()
+          const apiError = new ApiError(HTTP_STATUS.UNAUTHORIZED, t('api.unauthorized'), { silent })
+          return Promise.reject(apiError)
+        })
+      }
       if (store.hasToken) store.clearAuth()
     }
 

@@ -1,6 +1,7 @@
 package fun.commons.iam4j.identity.controller;
 
 import fun.commons.framework4j.accesstoken.config.AccessTokenProperties;
+import fun.commons.framework4j.accesstoken.core.RefreshTokenService;
 import fun.commons.framework4j.accesstoken.core.AccessTokenGenerator;
 import fun.commons.framework4j.web.ApiResponse;
 import fun.commons.iam4j.identity.dto.ErrorCode;
@@ -42,19 +43,24 @@ public class IamAuthController {
     private final ObjectProvider<AccessTokenGenerator> tokenGenerator;
     private final ObjectProvider<AccessTokenProperties> tokenProperties;
     private final ObjectProvider<IamOperatorService> operatorService;
+    private final ObjectProvider<RefreshTokenService> refreshTokenService;
 
     public IamAuthController(ObjectProvider<AccessTokenGenerator> tokenGenerator,
                              ObjectProvider<AccessTokenProperties> tokenProperties,
-                             ObjectProvider<IamOperatorService> operatorService) {
+                             ObjectProvider<IamOperatorService> operatorService,
+                             ObjectProvider<RefreshTokenService> refreshTokenService) {
         this.tokenGenerator = tokenGenerator;
         this.tokenProperties = tokenProperties;
         this.operatorService = operatorService;
+        this.refreshTokenService = refreshTokenService;
     }
 
     public record LoginRequest(@NotBlank String operatorKey) {}
 
-    /** Jackson 全局 SNAKE_CASE → access_token / expires_in / token_type / roles / operator_name */
-    public record LoginResponse(String accessToken, long expiresIn, String tokenType,
+    public record RefreshRequest(@NotBlank String refreshToken) {}
+
+    /** Jackson 全局 SNAKE_CASE → access_token / refresh_token / expires_in / token_type / roles / operator_name */
+    public record LoginResponse(String accessToken, String refreshToken, long expiresIn, String tokenType,
                                 List<String> roles, String operatorName) {}
 
     @PostMapping("/login")
@@ -70,12 +76,49 @@ public class IamAuthController {
         var claims = new java.util.LinkedHashMap<String, Object>();
         claims.put("uid", op.id());
         claims.put("roles", op.roles());
-        String token = generator.generateToken("WEB", claims);
+        // RefreshTokenService.extractTokenType 读 type claim 定位策略（缺省 DEFAULT 会 10200）
+        claims.put("type", "WEB");  // RequiresToken("WEB") 校验 token type
+        // jti 参与会话 key → 多端/多操作员会话并存（单会话互相顶号曾是集成测试 403 根因）
+        claims.put("jti", java.util.UUID.randomUUID().toString());
 
+        // R3：优先 TokenPair（access + refresh 轮换，框架 RefreshTokenService 单会话语义）；
+        // bean 缺失（旧部署）时退化为单 access token
+        String accessToken;
+        String refreshToken = null;
+        long expiresIn;
+        if (refreshTokenService.getIfAvailable() != null) {
+            var pair = refreshTokenService.getObject().generateTokenPair(claims);
+            accessToken = pair.accessToken();
+            refreshToken = pair.refreshToken();
+            expiresIn = 1800;
+        } else {
+            accessToken = generator.generateToken("WEB", claims);
+            expiresIn = tokenProperties.getIfAvailable() != null
+                    ? webExpireSeconds(tokenProperties.getObject()) : 7200;
+        }
+        log.info("[auth] 控制台操作员登录成功 uid={} name={} roles={}", op.id(), op.name(), op.roles());
+        return ApiResponse.success(new LoginResponse(accessToken, refreshToken, expiresIn, "Bearer",
+                op.roles(), op.name()));
+    }
+
+    /** R3：刷新 access token（轮换 refresh token；失败由信封错误码透出） */
+    @PostMapping("/refresh")
+    public ApiResponse<LoginResponse> refresh(@Valid @RequestBody RefreshRequest req) {
+        RefreshTokenService service = refreshTokenService.getIfAvailable();
+        if (service == null || tokenGenerator.getIfAvailable() == null) {
+            throw new IamBizException(ErrorCode.STATE_CONFLICT, "当前部署模式未启用 refresh");
+        }
+        var pair = service.refreshAccessToken(req.refreshToken());
         long expiresIn = tokenProperties.getIfAvailable() != null
                 ? webExpireSeconds(tokenProperties.getObject()) : 7200;
-        log.info("[auth] 控制台操作员登录成功 uid={} name={} roles={}", op.id(), op.name(), op.roles());
-        return ApiResponse.success(new LoginResponse(token, expiresIn, "Bearer", op.roles(), op.name()));
+        return ApiResponse.success(new LoginResponse(pair.accessToken(), pair.refreshToken(),
+                expiresIn, "Bearer", null, null));
+    }
+
+    /** REFRESH 策略 TTL（默认 7 天） */
+    private long refreshTtlSeconds(AccessTokenProperties props) {
+        var policy = props.getPolicies() != null ? props.getPolicies().get("refresh") : null;
+        return policy != null && policy.getExpireTime() != null ? policy.getExpireTime() : 604800;
     }
 
     private long webExpireSeconds(AccessTokenProperties props) {
