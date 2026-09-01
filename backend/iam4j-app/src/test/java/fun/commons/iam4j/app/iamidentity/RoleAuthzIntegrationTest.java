@@ -83,7 +83,7 @@ class RoleAuthzIntegrationTest {
     @Test
     @DisplayName("1) 无 roles claim 的 token 调管理端点 → 403 + 10300（fail-closed）")
     void token_without_roles_gets_403() throws Exception {
-        String token = tokenGenerator.generateToken("WEB", Map.of("uid", "700001"));
+        String token = tokenGenerator.generateToken("WEB", Map.of("uid", "700001", "jti", java.util.UUID.randomUUID().toString()));
         ResponseEntity<String> resp = createPlatform(token);
 
         assertThat(resp.getStatusCode().value()).as("body=%s", resp.getBody()).isEqualTo(403);
@@ -95,6 +95,7 @@ class RoleAuthzIntegrationTest {
     @DisplayName("2) PLATFORM_ADMIN 角色 token → 角色校验通过（业务响应）")
     void token_with_platform_admin_passes_role_check() throws Exception {
         String token = tokenGenerator.generateToken("WEB", Map.of(
+                "jti", java.util.UUID.randomUUID().toString(),
                 "uid", "700002",
                 "roles", List.of("PLATFORM_ADMIN")));
         ResponseEntity<String> resp = createPlatform(token);
@@ -107,7 +108,7 @@ class RoleAuthzIntegrationTest {
     @Test
     @DisplayName("3) 普通端点不声明 roles → 无 roles 的 token 行为不变")
     void open_endpoint_unaffected_by_roles_claim() {
-        String token = tokenGenerator.generateToken("WEB", Map.of("uid", "700003"));
+        String token = tokenGenerator.generateToken("WEB", Map.of("uid", "700003", "jti", java.util.UUID.randomUUID().toString()));
         ResponseEntity<String> resp = http.exchange(base + "/v1/users/700003", HttpMethod.GET,
                 new HttpEntity<>(null, bearer(token)), String.class);
 

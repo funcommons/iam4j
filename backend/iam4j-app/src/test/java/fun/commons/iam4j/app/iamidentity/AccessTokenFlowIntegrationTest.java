@@ -61,7 +61,7 @@ class AccessTokenFlowIntegrationTest {
 
     private String mintToken(long uid) {
         // generateToken(type, claims) 会在 Redis 写入 hash → 后续 TokenInterceptor 校验通过
-        return tokenGenerator.generateToken("WEB", Map.of("uid", String.valueOf(uid)));
+        return tokenGenerator.generateToken("WEB", Map.of("uid", String.valueOf(uid), "jti", java.util.UUID.randomUUID().toString()));
     }
 
     @org.junit.jupiter.api.BeforeEach
