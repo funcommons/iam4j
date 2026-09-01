@@ -2,6 +2,33 @@
 
 格式参考 Keep a Changelog；版本号独立于 framework4j（后端框架基线见各条目）。
 
+## [v1.7.0] - 2026-09-01
+
+benefit4j 对比借鉴全部落地（见 documents/与benefit4j技术对比.md）。
+
+### 新增
+
+- 出站签名对齐 mc-java-security §6：SignatureUtil.buildStringToSign/sign（BASE64），
+  头改 X-Access-Key/X-Timestamp/X-Nonce/X-Signature；删除内联 HMAC
+- Outbox CAS 认领（claimForDispatch 条件更新）防多实例重复投递；
+  可选内置调度 IamOutboxInternalScheduler（internal-scheduler=true）
+- 平台凭证运行时闭环：V11 secret_encrypted（AES-GCM 可逆）+
+  PlatformCredentialSecretProvider 覆盖框架 SecretProvider +
+  独立签名网关面 /v1/platform/**（@RequiresSignature）+
+  S2sSignatureInterceptor 出站签名（mode=remote 配置密钥后自动注入四头）
+- refresh token 轮换：框架 RefreshTokenService.generateTokenPair + POST /v1/auth/refresh；
+  前端 401 单飞刷新 + 原请求重放（移植 benefit4j 模式）
+- framework4j v1.4.2 → v1.5.1（framework4j-tenant 进入 classpath，启用待多租户路线图）
+
+### 变更
+
+- token 策略 key 增 jti（多端/多操作员会话并存；修复集成测试单会话互顶 403）
+- 测试侧 generateToken 全部补 jti
+
+### 不采纳（评估记录）
+
+- 独立 it 集成测试模块：iam4j 集成测试测的是 app 装配体，拆分需复制装配配置引入漂移（与 benefit4j starter 自含结构不同）
+
 ## [v1.6.0] - 2026-08-29
 
 竞品报告全部条目收口（B 文档自动化 / C 性能基线 / F 留存策略 / A Outbox）。
